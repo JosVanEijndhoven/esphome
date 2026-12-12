@@ -137,6 +137,12 @@ INSTANTIATE_TEST_SUITE_P(
                    0x5,
                    {0xA4, 0x01, 0x02},
                    R"(05:A4:01:02 "TV to AudioSystem <Request Short Audio Descriptor>[LPCM][AC3]")"},
+        DecodeCase{
+            "RequestShortAudioDescriptorTooMany",
+            0x0,
+            0x5,
+            {0xA4, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06},
+            R"(05:A4:01:02:03:04:05:06 "TV to AudioSystem <Request Short Audio Descriptor>[LPCM][AC3][MPEG-1][MP3]")"},
         DecodeCase{"ReportShortAudioDescriptor",
                    0x5,
                    0x0,
@@ -154,8 +160,9 @@ TEST(DecodeTest, LongestLineFits) {
   char line[Frame::TEXT_SIZE];
   frame.to_text(line);
   const std::string text(line);
-  EXPECT_EQ(text.find("..."), std::string::npos) << text;
   EXPECT_EQ(text.substr(text.size() - 2), "]\"") << text;
+  // One under DECODED_TEXT_LENGTH: the longest opcode name is one character longer than this one
+  EXPECT_EQ(text.size() - text.find('"') - 2, Frame::DECODED_TEXT_LENGTH - 1) << text;
   EXPECT_LT(text.size(), Frame::TEXT_SIZE - 1);
 }
 

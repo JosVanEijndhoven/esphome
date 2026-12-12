@@ -24,7 +24,7 @@ class Decoder final {
     NONE,
     UNDECODED,  // printed as [.], and decoding stops: its length is not known
     ABORT_REASON,
-    AUDIO_FORMAT,  // repeats to the end of the frame
+    AUDIO_FORMAT,  // repeats to the end of the frame, at most 4 times
     AUDIO_STATUS,
     CEC_VERSION,
     DEVICE_TYPE,

@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cinttypes>
-#include <cstring>
 #include <iterator>
 #include <new>
 #include <string>
@@ -320,16 +319,21 @@ PROGMEM_STRING_TABLE(DeviceTypes, "TV", "Recording Device", "Reserved", "Tuner",
 PROGMEM_STRING_TABLE(DisplayControls, "Default time", "Until cleared", "Clear previous", "Reserved");
 PROGMEM_STRING_TABLE(PowerStatuses, "On", "Standby", "Standby->On", "On->Standby", "?");
 PROGMEM_STRING_TABLE(SystemAudioStatuses, "Off", "On", "?");
+// Request Short Audio Descriptor asks for at most 4 formats
+static constexpr size_t MAX_AUDIO_FORMATS = 4;
 // The longest short audio descriptor: "[MAT/Dolby TrueHD 8ch 32/44.1/48/88.2/96/176.4/192kHz]"; LPCM adds
 // " 16/20/24b" to a 4 character name. SampleRates::BLOB_SIZE - 1 is every rate with a '/' between them.
 static constexpr size_t SHORT_AUDIO_DESCRIPTOR_LENGTH =
     std::max<size_t>(AudioFormats::MAX_LENGTH, 4 + 10) + 4 + 1 + (SampleRates::BLOB_SIZE - 1) + 3 + 2;
-// A frame has 14 operand bytes at most, so 4 descriptors; the address names, " to ", " <" and ">" come first
-static_assert(2 * AddressNames::MAX_LENGTH + 4 + 2 + names_max_length(opcode_names()) + 1 +
-                  4 * SHORT_AUDIO_DESCRIPTOR_LENGTH <=
-              Frame::DECODED_TEXT_LENGTH);
-// The next longest operands, those of Feature Abort, fit in the same room
-static_assert(names_max_length(opcode_names()) + AbortReasons::MAX_LENGTH + 4 <= 4 * SHORT_AUDIO_DESCRIPTOR_LENGTH);
+// The longest operands: a frame has 14 operand bytes at most, so 4 short audio descriptors; then the format ids
+// of Request Short Audio Descriptor and the two names of Feature Abort. The rest are shorter.
+static constexpr size_t OPERANDS_LENGTH =
+    std::max({4 * SHORT_AUDIO_DESCRIPTOR_LENGTH, MAX_AUDIO_FORMATS * (AudioFormats::MAX_LENGTH + 2),
+              names_max_length(opcode_names()) + AbortReasons::MAX_LENGTH + 4});
+// The address names, " to ", " <", the opcode name and ">" come first
+static_assert(2 * AddressNames::MAX_LENGTH + 4 + 2 + names_max_length(opcode_names()) + 1 + OPERANDS_LENGTH ==
+                  Frame::DECODED_TEXT_LENGTH,
+              "DECODED_TEXT_LENGTH must be the longest decoded text");
 
 /// The position of key in a sorted table of N keys, or N when it is not there
 template<size_t N, typename F> static size_t find_sorted(uint32_t key, F key_at) {
@@ -409,12 +413,11 @@ void Decoder::append_short_audio_descriptor_() {
 void Decoder::append_text_() {
   const auto bytes = this->frame_.bytes();
   this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[");
-  for (; this->offset_ < bytes.size() && this->pos_ + 1 < this->size_; this->offset_++) {
+  for (; this->offset_ < bytes.size(); this->offset_++) {
     const uint8_t c = bytes[this->offset_];
     // '"' would end the quoted decode early
     this->line_[this->pos_++] = (c >= 0x20 && c <= 0x7E && c != '"') ? static_cast<char>(c) : '.';
   }
-  this->offset_ = bytes.size();
   this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "]");
 }
 
@@ -428,7 +431,8 @@ bool Decoder::decode_operand_(Operand operand) {
       name = AbortReasons::get_progmem_str(value);
       break;
     case AUDIO_FORMAT:
-      for (; this->offset_ < bytes.size(); this->offset_++)
+      for (const size_t end = std::min(bytes.size(), this->offset_ + MAX_AUDIO_FORMATS); this->offset_ < end;
+           this->offset_++)
         this->append_name_(AudioFormats::get_progmem_str(bytes[this->offset_]));
       return true;
     case AUDIO_STATUS: {
@@ -542,12 +546,6 @@ size_t Decoder::decode() {
     }
   }
 
-  // The line is sized for the longest text, so this only guards against a table that outgrew it
-  if (this->pos_ >= this->size_ - 1) {
-    this->pos_ = this->size_ - 1;
-    memcpy(this->line_ + this->pos_ - 3, "...", 3);
-    this->line_[this->pos_] = '\0';
-  }
   return this->pos_;
 }
 

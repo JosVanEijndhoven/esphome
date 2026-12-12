@@ -136,7 +136,7 @@ class Frame {
 
 #ifdef ESPHOME_LOG_HAS_DEBUG
 #ifdef USE_HDMI_CEC_DECODER
-  /// The longest decoded text, checked in cec_decoder.cpp
+  /// The longest decoded text, which cec_decoder.cpp checks against its tables
   static constexpr size_t DECODED_TEXT_LENGTH = 279;
   /// The bytes in hex, then the decoded text in quotes; one spare byte tells a full line from a cut one
   static constexpr size_t TEXT_SIZE = format_hex_pretty_size(MAX_LENGTH) + 4 + DECODED_TEXT_LENGTH;
