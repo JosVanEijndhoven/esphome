@@ -16,7 +16,8 @@ namespace esphome::hdmi_cec {
 struct OpcodeRow {
   uint8_t key;
   const char *name;
-  uint8_t operands[2];
+  uint8_t first_operand;
+  uint8_t second_operand;
 };
 
 struct NamedRow {
@@ -182,7 +183,7 @@ static constexpr auto opcode_defs() {
   constexpr auto rows = opcode_rows();
   std::array<OpcodeDef, rows.size()> defs{};
   for (size_t i = 0; i < rows.size(); i++)
-    defs[i] = {rows[i].key, {rows[i].operands[0], rows[i].operands[1]}};
+    defs[i] = {rows[i].key, {rows[i].first_operand, rows[i].second_operand}};
   return defs;
 }
 static constexpr auto opcode_names() { return names_of(opcode_rows(), "?"); }
