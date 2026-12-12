@@ -1,6 +1,8 @@
 substitutions:
   cec_pin: GPIO14
-  use_decoder: false
 
 packages:
   hdmi_cec: !include common.yaml
+
+hdmi_cec:
+  decode_messages: false
