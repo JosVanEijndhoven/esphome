@@ -40,11 +40,6 @@ class Decoder final {
     VENDOR_ID,
   };
 
-  struct OpcodeDef {
-    uint8_t opcode;
-    uint8_t operands[2];
-  };
-
  protected:
   /// Appends one operand; false when decoding stops
   bool decode_operand_(Operand operand);

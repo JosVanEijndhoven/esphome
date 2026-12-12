@@ -8,13 +8,8 @@
 #include <iterator>
 #include <new>
 #include <string>
-#include <type_traits>
-
-#include "esphome/core/progmem.h"
 
 namespace esphome::hdmi_cec {
-
-using OpcodeDef = Decoder::OpcodeDef;
 
 // The opcode, vendor and UI command tables are written one row per key in constexpr functions that only run at
 // compile time; the tables in flash are built from those rows, so a name cannot drift away from its key.
@@ -39,27 +34,17 @@ template<typename Row, size_t N> static constexpr bool keys_increasing(const std
   return true;
 }
 
-/// Names packed NUL-separated into one blob; an index past the end returns the last name. Like a
-/// PROGMEM_STRING_TABLE, a blob over 255 bytes has no offsets and is scanned.
-template<size_t SIZE, size_t COUNT, size_t MAX> struct PackedNames {
+/// Names packed NUL-separated into one blob and found by scanning; an index past the end returns the last name
+template<size_t SIZE, size_t COUNT> struct PackedNames {
   static_assert(COUNT > 0 && COUNT <= 255);
-  static constexpr bool INDEXED = SIZE <= UINT8_MAX;
-  static constexpr size_t MAX_LENGTH = MAX;
   std::array<char, SIZE> blob;
-  struct NoOffsets {};
-  [[no_unique_address]] std::conditional_t<INDEXED, std::array<uint8_t, COUNT>, NoOffsets> offsets;
 
   ProgmemStr get(size_t idx) const {
     if (idx >= COUNT)
       idx = COUNT - 1;
-    const char *name;
-    if constexpr (INDEXED) {
-      name = &this->blob[progmem_read_byte(&this->offsets[idx])];
-    } else {
-      name = progmem_skip_strings(this->blob.data(), static_cast<uint8_t>(idx));
-    }
     // std::launder stops the analysis that wrongly finds the name not NUL-terminated
-    return reinterpret_cast<ProgmemStr>(std::launder(name));
+    return reinterpret_cast<ProgmemStr>(
+        std::launder(progmem_skip_strings(this->blob.data(), static_cast<uint8_t>(idx))));
   }
 };
 
@@ -80,16 +65,23 @@ template<size_t N> static constexpr size_t names_max_length(const std::array<con
 /// Packs the names NAMES() returns, in that order
 template<auto NAMES> static constexpr auto pack_names() {
   constexpr auto names = NAMES();
-  PackedNames<names_blob_size(names), names.size(), names_max_length(names)> packed{};
+  PackedNames<names_blob_size(names), names.size()> packed{};
   size_t pos = 0;
-  for (size_t i = 0; i < names.size(); i++) {
-    if constexpr (decltype(packed)::INDEXED)
-      packed.offsets[i] = static_cast<uint8_t>(pos);
-    for (const char *c = names[i]; *c != '\0'; c++)
+  for (const char *name : names) {
+    for (const char *c = name; *c != '\0'; c++)
       packed.blob[pos++] = *c;
     packed.blob[pos++] = '\0';
   }
   return packed;
+}
+
+/// The keys of the rows ROWS() returns, as K
+template<typename K, auto ROWS> static constexpr auto keys_of() {
+  constexpr auto rows = ROWS();
+  std::array<K, rows.size()> keys{};
+  for (size_t i = 0; i < rows.size(); i++)
+    keys[i] = static_cast<K>(rows[i].key);
+  return keys;
 }
 
 /// The names of the rows in order, then the extra names (a fallback for a key that has no row)
@@ -100,17 +92,6 @@ static constexpr auto names_of(const std::array<Row, N> &rows, Extra... extra) {
     names[i] = rows[i].name;
   [[maybe_unused]] size_t pos = N;
   ((names[pos++] = extra), ...);
-  return names;
-}
-
-/// One name per key from 0 to the last key of ROWS(), filler for a key without a row, then filler again for
-/// every key above
-template<auto ROWS> static constexpr auto dense_names(const char *filler) {
-  constexpr auto rows = ROWS();
-  std::array<const char *, rows.back().key + 2> names{};
-  names.fill(filler);
-  for (const auto &row : rows)
-    names[row.key] = row.name;
   return names;
 }
 
@@ -192,6 +173,11 @@ static constexpr auto opcode_rows() {
 }
 static_assert(keys_increasing(opcode_rows()), "opcode rows must be sorted, each opcode once");
 
+struct OpcodeDef {
+  uint8_t opcode;
+  uint8_t operands[2];
+};
+
 static constexpr auto opcode_defs() {
   constexpr auto rows = opcode_rows();
   std::array<OpcodeDef, rows.size()> defs{};
@@ -217,15 +203,8 @@ static constexpr auto vendor_rows() {
 }
 static_assert(keys_increasing(vendor_rows()), "vendor rows must be sorted, each ID once");
 
-static constexpr auto vendor_ids() {
-  constexpr auto rows = vendor_rows();
-  std::array<uint32_t, rows.size()> ids{};
-  for (size_t i = 0; i < rows.size(); i++)
-    ids[i] = rows[i].key;
-  return ids;
-}
 static constexpr auto vendor_names() { return names_of(vendor_rows()); }
-static constexpr auto VENDOR_IDS PROGMEM = vendor_ids();
+static constexpr auto VENDOR_IDS PROGMEM = keys_of<uint32_t, vendor_rows>();
 static constexpr auto VENDOR_NAMES PROGMEM = pack_names<vendor_names>();
 
 // UI command codes of HDMI 1.4 CEC; a code without a row is Reserved
@@ -320,7 +299,8 @@ static constexpr auto ui_command_rows() {
 }
 static_assert(keys_increasing(ui_command_rows()), "UI command rows must be sorted, each code once");
 
-static constexpr auto ui_command_names() { return dense_names<ui_command_rows>("Reserved"); }
+static constexpr auto ui_command_names() { return names_of(ui_command_rows(), "Reserved"); }
+static constexpr auto UI_COMMAND_CODES PROGMEM = keys_of<uint8_t, ui_command_rows>();
 static constexpr auto UI_COMMAND_NAMES PROGMEM = pack_names<ui_command_names>();
 
 // The last entry is broadcast
@@ -345,11 +325,11 @@ PROGMEM_STRING_TABLE(SystemAudioStatuses, "Off", "On", "?");
 static constexpr size_t SHORT_AUDIO_DESCRIPTOR_LENGTH =
     std::max<size_t>(AudioFormats::MAX_LENGTH, 4 + 10) + 4 + 1 + (SampleRates::BLOB_SIZE - 1) + 3 + 2;
 // A frame has 14 operand bytes at most, so 4 descriptors; the address names, " to ", " <" and ">" come first
-static_assert(2 * AddressNames::MAX_LENGTH + 4 + 2 + decltype(OPCODE_NAMES)::MAX_LENGTH + 1 +
+static_assert(2 * AddressNames::MAX_LENGTH + 4 + 2 + names_max_length(opcode_names()) + 1 +
                   4 * SHORT_AUDIO_DESCRIPTOR_LENGTH <=
               Frame::DECODED_TEXT_LENGTH);
 // The next longest operands, those of Feature Abort, fit in the same room
-static_assert(decltype(OPCODE_NAMES)::MAX_LENGTH + AbortReasons::MAX_LENGTH + 4 <= 4 * SHORT_AUDIO_DESCRIPTOR_LENGTH);
+static_assert(names_max_length(opcode_names()) + AbortReasons::MAX_LENGTH + 4 <= 4 * SHORT_AUDIO_DESCRIPTOR_LENGTH);
 
 /// The position of key in a sorted table of N keys, or N when it is not there
 template<size_t N, typename F> static size_t find_sorted(uint32_t key, F key_at) {
@@ -503,7 +483,8 @@ bool Decoder::decode_operand_(Operand operand) {
       return true;
     case UI_COMMAND:
       this->offset_++;
-      this->append_name_(UI_COMMAND_NAMES.get(value));
+      this->append_name_(UI_COMMAND_NAMES.get(find_sorted<std::size(UI_COMMAND_CODES)>(
+          value, [](size_t i) { return progmem_read_byte(&UI_COMMAND_CODES[i]); })));
       return true;
     case VENDOR_ID: {
       if (left < 3)
