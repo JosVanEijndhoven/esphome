@@ -120,7 +120,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_UART_ID): cv.use_id(uart.UARTComponent),
             cv.Optional(CONF_PROMISCUOUS_MODE, default=False): cv.boolean,
             cv.Optional(CONF_MONITOR_MODE, default=False): cv.boolean,
-            cv.Optional(CONF_DECODE_MESSAGES, default=True): cv.boolean,
+            cv.Optional(CONF_DECODE_MESSAGES, default=False): cv.boolean,
             cv.Optional(CONF_ON_MESSAGE): automation.validate_automation(
                 {
                     cv.Optional(CONF_SOURCE): logical_address,

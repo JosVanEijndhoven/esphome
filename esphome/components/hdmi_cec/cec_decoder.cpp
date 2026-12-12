@@ -130,7 +130,7 @@ PROGMEM_STRING_TABLE(AudioFormats, "reserved", "LPCM", "AC3", "MPEG-1", "MP3", "
                      "DD+", "DTS-HD", "MAT/Dolby TrueHD", "DST Audio", "WMA Pro", "Extension?", "?");
 // Sample rates in kHz, one per bit; bit 7 is reserved
 PROGMEM_STRING_TABLE(SampleRates, "32", "44.1", "48", "88.2", "96", "176.4", "192");
-PROGMEM_STRING_TABLE(CecVersions, "?", "1.2", "1.2a", "1.3", "1.3a", "1.4", "2.0", "2.x", "2.x", "?");
+PROGMEM_STRING_TABLE(CecVersions, "1.1", "1.2", "1.2a", "1.3", "1.3a", "1.4", "2.0", "2.x", "2.x", "?");
 PROGMEM_STRING_TABLE(DeviceTypes, "TV", "Recording Device", "Reserved", "Tuner", "Playback Device", "Audio System",
                      "CEC Switch", "Video Processor", "?");
 PROGMEM_STRING_TABLE(DisplayControls, "Default time", "Until cleared", "Clear previous", "Reserved");
@@ -251,7 +251,8 @@ void Decoder::append_text_() {
   this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[");
   for (; this->offset_ < bytes.size() && this->pos_ + 1 < this->size_; this->offset_++) {
     const uint8_t c = bytes[this->offset_];
-    this->line_[this->pos_++] = (c >= 0x20 && c <= 0x7E) ? static_cast<char>(c) : '.';
+    // '"' would end the quoted decode early
+    this->line_[this->pos_++] = (c >= 0x20 && c <= 0x7E && c != '"') ? static_cast<char>(c) : '.';
   }
   this->offset_ = bytes.size();
   this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "]");
@@ -270,11 +271,17 @@ bool Decoder::decode_operand_(Operand operand) {
       for (; this->offset_ < bytes.size(); this->offset_++)
         this->append_name_(AudioFormats::get_progmem_str(bytes[this->offset_]));
       return true;
-    case AUDIO_STATUS:
+    case AUDIO_STATUS: {
       this->offset_++;
-      this->pos_ =
-          buf_append_printf(this->line_, this->size_, this->pos_, "[Mute=%d,Vol=%d%%]", value >> 7, value & 0x7F);
+      const uint8_t volume = value & 0x7F;
+      // Above 100 is reserved, and 0x7F means the volume is unknown
+      if (volume > 100) {
+        this->pos_ = buf_append_printf(this->line_, this->size_, this->pos_, "[Mute=%d,Vol=?]", value >> 7);
+      } else {
+        this->pos_ = buf_append_printf(this->line_, this->size_, this->pos_, "[Mute=%d,Vol=%d%%]", value >> 7, volume);
+      }
       return true;
+    }
     case CEC_VERSION:
       this->offset_++;
       this->append_name_(CecVersions::get_progmem_str(value));
