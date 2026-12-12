@@ -97,69 +97,70 @@ static constexpr auto names_of(const std::array<Row, N> &rows, Extra... extra) {
 // Sorted by opcode
 static constexpr auto opcode_rows() {
   return std::to_array<OpcodeRow>({
-      {OPCODE_FEATURE_ABORT, "Feature Abort", Decoder::FEATURE_OPCODE, Decoder::ABORT_REASON},
+      {OPCODE_FEATURE_ABORT, "Feature Abort", Decoder::OPERAND_FEATURE_OPCODE, Decoder::OPERAND_ABORT_REASON},
       {OPCODE_IMAGE_VIEW_ON, "Image View On"},
       {OPCODE_TUNER_STEP_INCREMENT, "Tuner Step Increment"},
       {OPCODE_TUNER_STEP_DECREMENT, "Tuner Step Decrement"},
-      {OPCODE_TUNER_DEVICE_STATUS, "Tuner Device Status", Decoder::UNDECODED},
-      {OPCODE_GIVE_TUNER_DEVICE_STATUS, "Give Tuner Device Status", Decoder::UNDECODED},
-      {OPCODE_RECORD_ON, "Record On", Decoder::UNDECODED},
-      {OPCODE_RECORD_STATUS, "Record Status", Decoder::UNDECODED},
+      {OPCODE_TUNER_DEVICE_STATUS, "Tuner Device Status", Decoder::OPERAND_UNDECODED},
+      {OPCODE_GIVE_TUNER_DEVICE_STATUS, "Give Tuner Device Status", Decoder::OPERAND_UNDECODED},
+      {OPCODE_RECORD_ON, "Record On", Decoder::OPERAND_UNDECODED},
+      {OPCODE_RECORD_STATUS, "Record Status", Decoder::OPERAND_UNDECODED},
       {OPCODE_RECORD_OFF, "Record Off"},
       {OPCODE_TEXT_VIEW_ON, "Text View On"},
       {OPCODE_RECORD_TV_SCREEN, "Record TV Screen"},
-      {OPCODE_GIVE_DECK_STATUS, "Give Deck Status", Decoder::UNDECODED},
-      {OPCODE_DECK_STATUS, "Deck Status", Decoder::UNDECODED},
-      {OPCODE_SET_MENU_LANGUAGE, "Set Menu Language", Decoder::UNDECODED},
-      {OPCODE_CLEAR_ANALOG_TIMER, "Clear Analogue Timer", Decoder::UNDECODED},
-      {OPCODE_SET_ANALOG_TIMER, "Set Analogue Timer", Decoder::UNDECODED},
-      {OPCODE_TIMER_STATUS, "Timer Status", Decoder::UNDECODED},
+      {OPCODE_GIVE_DECK_STATUS, "Give Deck Status", Decoder::OPERAND_UNDECODED},
+      {OPCODE_DECK_STATUS, "Deck Status", Decoder::OPERAND_UNDECODED},
+      {OPCODE_SET_MENU_LANGUAGE, "Set Menu Language", Decoder::OPERAND_UNDECODED},
+      {OPCODE_CLEAR_ANALOG_TIMER, "Clear Analogue Timer", Decoder::OPERAND_UNDECODED},
+      {OPCODE_SET_ANALOG_TIMER, "Set Analogue Timer", Decoder::OPERAND_UNDECODED},
+      {OPCODE_TIMER_STATUS, "Timer Status", Decoder::OPERAND_UNDECODED},
       {OPCODE_STANDBY, "Standby"},
-      {OPCODE_PLAY, "Play", Decoder::UNDECODED},
-      {OPCODE_DECK_CONTROL, "Deck Control", Decoder::UNDECODED},
-      {OPCODE_TIMER_CLEARED_STATUS, "Timer Cleared Status", Decoder::UNDECODED},
-      {OPCODE_USER_CONTROL_PRESSED, "User Control Pressed", Decoder::UI_COMMAND},
+      {OPCODE_PLAY, "Play", Decoder::OPERAND_UNDECODED},
+      {OPCODE_DECK_CONTROL, "Deck Control", Decoder::OPERAND_UNDECODED},
+      {OPCODE_TIMER_CLEARED_STATUS, "Timer Cleared Status", Decoder::OPERAND_UNDECODED},
+      {OPCODE_USER_CONTROL_PRESSED, "User Control Pressed", Decoder::OPERAND_UI_COMMAND},
       {OPCODE_USER_CONTROL_RELEASED, "User Control Released"},
       {OPCODE_GIVE_OSD_NAME, "Give OSD Name"},
-      {OPCODE_SET_OSD_NAME, "Set OSD Name", Decoder::TEXT},
-      {OPCODE_SET_OSD_STRING, "Set OSD String", Decoder::DISPLAY_CONTROL, Decoder::TEXT},
-      {OPCODE_SET_TIMER_PROGRAM_TITLE, "Set Timer Program Title", Decoder::UNDECODED},
-      {OPCODE_SYSTEM_AUDIO_MODE_REQUEST, "System Audio Mode Request", Decoder::OPTIONAL_PHYSICAL_ADDRESS},
+      {OPCODE_SET_OSD_NAME, "Set OSD Name", Decoder::OPERAND_TEXT},
+      {OPCODE_SET_OSD_STRING, "Set OSD String", Decoder::OPERAND_DISPLAY_CONTROL, Decoder::OPERAND_TEXT},
+      {OPCODE_SET_TIMER_PROGRAM_TITLE, "Set Timer Program Title", Decoder::OPERAND_UNDECODED},
+      {OPCODE_SYSTEM_AUDIO_MODE_REQUEST, "System Audio Mode Request", Decoder::OPERAND_OPTIONAL_PHYSICAL_ADDRESS},
       {OPCODE_GIVE_AUDIO_STATUS, "Give Audio Status"},
-      {OPCODE_SET_SYSTEM_AUDIO_MODE, "Set System Audio Mode", Decoder::SYSTEM_AUDIO_STATUS},
-      {OPCODE_REPORT_AUDIO_STATUS, "Report Audio Status", Decoder::AUDIO_STATUS},
+      {OPCODE_SET_SYSTEM_AUDIO_MODE, "Set System Audio Mode", Decoder::OPERAND_SYSTEM_AUDIO_STATUS},
+      {OPCODE_REPORT_AUDIO_STATUS, "Report Audio Status", Decoder::OPERAND_AUDIO_STATUS},
       {OPCODE_GIVE_SYSTEM_AUDIO_MODE_STATUS, "Give System Audio Mode Status"},
-      {OPCODE_SYSTEM_AUDIO_MODE_STATUS, "System Audio Mode Status", Decoder::SYSTEM_AUDIO_STATUS},
-      {OPCODE_ROUTING_CHANGE, "Routing Change", Decoder::PHYSICAL_ADDRESS, Decoder::PHYSICAL_ADDRESS},
-      {OPCODE_ROUTING_INFORMATION, "Routing Information", Decoder::PHYSICAL_ADDRESS},
-      {OPCODE_ACTIVE_SOURCE, "Active Source", Decoder::PHYSICAL_ADDRESS},
+      {OPCODE_SYSTEM_AUDIO_MODE_STATUS, "System Audio Mode Status", Decoder::OPERAND_SYSTEM_AUDIO_STATUS},
+      {OPCODE_ROUTING_CHANGE, "Routing Change", Decoder::OPERAND_PHYSICAL_ADDRESS, Decoder::OPERAND_PHYSICAL_ADDRESS},
+      {OPCODE_ROUTING_INFORMATION, "Routing Information", Decoder::OPERAND_PHYSICAL_ADDRESS},
+      {OPCODE_ACTIVE_SOURCE, "Active Source", Decoder::OPERAND_PHYSICAL_ADDRESS},
       {OPCODE_GIVE_PHYSICAL_ADDRESS, "Give Physical Address"},
-      {OPCODE_REPORT_PHYSICAL_ADDRESS, "Report Physical Address", Decoder::PHYSICAL_ADDRESS, Decoder::DEVICE_TYPE},
+      {OPCODE_REPORT_PHYSICAL_ADDRESS, "Report Physical Address", Decoder::OPERAND_PHYSICAL_ADDRESS,
+       Decoder::OPERAND_DEVICE_TYPE},
       {OPCODE_REQUEST_ACTIVE_SOURCE, "Request Active Source"},
-      {OPCODE_SET_STREAM_PATH, "Set Stream Path", Decoder::PHYSICAL_ADDRESS},
-      {OPCODE_DEVICE_VENDOR_ID, "Device Vendor ID", Decoder::VENDOR_ID},
-      {OPCODE_VENDOR_COMMAND, "Vendor Command", Decoder::UNDECODED},
-      {OPCODE_VENDOR_REMOTE_BUTTON_DOWN, "Vendor Remote Button Down", Decoder::UNDECODED},
+      {OPCODE_SET_STREAM_PATH, "Set Stream Path", Decoder::OPERAND_PHYSICAL_ADDRESS},
+      {OPCODE_DEVICE_VENDOR_ID, "Device Vendor ID", Decoder::OPERAND_VENDOR_ID},
+      {OPCODE_VENDOR_COMMAND, "Vendor Command", Decoder::OPERAND_UNDECODED},
+      {OPCODE_VENDOR_REMOTE_BUTTON_DOWN, "Vendor Remote Button Down", Decoder::OPERAND_UNDECODED},
       {OPCODE_VENDOR_REMOTE_BUTTON_UP, "Vendor Remote Button Up"},
       {OPCODE_GIVE_DEVICE_VENDOR_ID, "Give Device Vendor ID"},
-      {OPCODE_MENU_REQUEST, "Menu Request", Decoder::UNDECODED},
-      {OPCODE_MENU_STATUS, "Menu Status", Decoder::UNDECODED},
+      {OPCODE_MENU_REQUEST, "Menu Request", Decoder::OPERAND_UNDECODED},
+      {OPCODE_MENU_STATUS, "Menu Status", Decoder::OPERAND_UNDECODED},
       {OPCODE_GIVE_DEVICE_POWER_STATUS, "Give Device Power Status"},
-      {OPCODE_REPORT_POWER_STATUS, "Report Power Status", Decoder::POWER_STATUS},
+      {OPCODE_REPORT_POWER_STATUS, "Report Power Status", Decoder::OPERAND_POWER_STATUS},
       {OPCODE_GET_MENU_LANGUAGE, "Get Menu Language"},
-      {OPCODE_SELECT_ANALOGUE_SERVICE, "Select Analogue Service", Decoder::UNDECODED},
-      {OPCODE_SELECT_DIGITAL_SERVICE, "Select Digital Service", Decoder::UNDECODED},
-      {OPCODE_SET_DIGITAL_TIMER, "Set Digital Timer", Decoder::UNDECODED},
-      {OPCODE_CLEAR_DIGITAL_TIMER, "Clear Digital Timer", Decoder::UNDECODED},
-      {OPCODE_SET_AUDIO_RATE, "Set Audio Rate", Decoder::UNDECODED},
-      {OPCODE_INACTIVE_SOURCE, "Inactive Source", Decoder::PHYSICAL_ADDRESS},
-      {OPCODE_CEC_VERSION, "CEC Version", Decoder::CEC_VERSION},
+      {OPCODE_SELECT_ANALOGUE_SERVICE, "Select Analogue Service", Decoder::OPERAND_UNDECODED},
+      {OPCODE_SELECT_DIGITAL_SERVICE, "Select Digital Service", Decoder::OPERAND_UNDECODED},
+      {OPCODE_SET_DIGITAL_TIMER, "Set Digital Timer", Decoder::OPERAND_UNDECODED},
+      {OPCODE_CLEAR_DIGITAL_TIMER, "Clear Digital Timer", Decoder::OPERAND_UNDECODED},
+      {OPCODE_SET_AUDIO_RATE, "Set Audio Rate", Decoder::OPERAND_UNDECODED},
+      {OPCODE_INACTIVE_SOURCE, "Inactive Source", Decoder::OPERAND_PHYSICAL_ADDRESS},
+      {OPCODE_CEC_VERSION, "CEC Version", Decoder::OPERAND_CEC_VERSION},
       {OPCODE_GET_CEC_VERSION, "Get CEC Version"},
-      {OPCODE_VENDOR_COMMAND_WITH_ID, "Vendor Command With ID", Decoder::VENDOR_ID, Decoder::UNDECODED},
-      {OPCODE_CLEAR_EXTERNAL_TIMER, "Clear External Timer", Decoder::UNDECODED},
-      {OPCODE_SET_EXTERNAL_TIMER, "Set External Timer", Decoder::UNDECODED},
-      {OPCODE_REPORT_SHORT_AUDIO_DESCRIPTOR, "Report Short Audio Descriptor", Decoder::SHORT_AUDIO_DESCRIPTOR},
-      {OPCODE_REQUEST_SHORT_AUDIO_DESCRIPTOR, "Request Short Audio Descriptor", Decoder::AUDIO_FORMAT},
+      {OPCODE_VENDOR_COMMAND_WITH_ID, "Vendor Command With ID", Decoder::OPERAND_VENDOR_ID, Decoder::OPERAND_UNDECODED},
+      {OPCODE_CLEAR_EXTERNAL_TIMER, "Clear External Timer", Decoder::OPERAND_UNDECODED},
+      {OPCODE_SET_EXTERNAL_TIMER, "Set External Timer", Decoder::OPERAND_UNDECODED},
+      {OPCODE_REPORT_SHORT_AUDIO_DESCRIPTOR, "Report Short Audio Descriptor", Decoder::OPERAND_SHORT_AUDIO_DESCRIPTOR},
+      {OPCODE_REQUEST_SHORT_AUDIO_DESCRIPTOR, "Request Short Audio Descriptor", Decoder::OPERAND_AUDIO_FORMAT},
       {OPCODE_INITIATE_ARC, "Initiate ARC"},
       {OPCODE_REPORT_ARC_INITIATED, "Report ARC Initiated"},
       {OPCODE_REPORT_ARC_TERMINATED, "Report ARC Terminated"},
@@ -432,15 +433,15 @@ bool Decoder::decode_operand_(Operand operand) {
   const uint8_t value = bytes[this->offset_];
   ProgmemStr name = nullptr;
   switch (operand) {
-    case ABORT_REASON:
+    case OPERAND_ABORT_REASON:
       name = AbortReasons::get_progmem_str(value);
       break;
-    case AUDIO_FORMAT:
+    case OPERAND_AUDIO_FORMAT:
       for (const size_t end = std::min(bytes.size(), this->offset_ + MAX_AUDIO_FORMATS); this->offset_ < end;
            this->offset_++)
         this->append_name_(AudioFormats::get_progmem_str(bytes[this->offset_]));
       return true;
-    case AUDIO_STATUS: {
+    case OPERAND_AUDIO_STATUS: {
       this->offset_++;
       const uint8_t volume = value & 0x7F;
       // Above 100 is reserved, and 0x7F means the volume is unknown
@@ -451,44 +452,44 @@ bool Decoder::decode_operand_(Operand operand) {
       }
       return true;
     }
-    case CEC_VERSION:
+    case OPERAND_CEC_VERSION:
       name = CecVersions::get_progmem_str(value);
       break;
-    case DEVICE_TYPE:
+    case OPERAND_DEVICE_TYPE:
       name = DeviceTypes::get_progmem_str(value);
       break;
-    case DISPLAY_CONTROL:
+    case OPERAND_DISPLAY_CONTROL:
       name = DisplayControls::get_progmem_str(value >> 6);
       break;
-    case FEATURE_OPCODE:
+    case OPERAND_FEATURE_OPCODE:
       name = OPCODE_NAMES.get(find_opcode(value));
       break;
-    case OPTIONAL_PHYSICAL_ADDRESS:
-    case PHYSICAL_ADDRESS:
+    case OPERAND_OPTIONAL_PHYSICAL_ADDRESS:
+    case OPERAND_PHYSICAL_ADDRESS:
       if (left < 2)
         break;
       this->append_physical_address_();
       return true;
-    case POWER_STATUS:
+    case OPERAND_POWER_STATUS:
       name = PowerStatuses::get_progmem_str(value);
       break;
-    case SHORT_AUDIO_DESCRIPTOR:
+    case OPERAND_SHORT_AUDIO_DESCRIPTOR:
       if (left < 3)
         break;
       while (bytes.size() - this->offset_ >= 3)
         this->append_short_audio_descriptor_();
       return true;
-    case SYSTEM_AUDIO_STATUS:
+    case OPERAND_SYSTEM_AUDIO_STATUS:
       name = SystemAudioStatuses::get_progmem_str(value);
       break;
-    case TEXT:
+    case OPERAND_TEXT:
       this->append_text_();
       return true;
-    case UI_COMMAND:
+    case OPERAND_UI_COMMAND:
       name = UI_COMMAND_NAMES.get(find_sorted<std::size(UI_COMMAND_CODES)>(
           value, [](size_t i) { return progmem_read_byte(&UI_COMMAND_CODES[i]); }));
       break;
-    case VENDOR_ID: {
+    case OPERAND_VENDOR_ID: {
       if (left < 3)
         break;
       const uint32_t id = encode_uint24(value, bytes[this->offset_ + 1], bytes[this->offset_ + 2]);
@@ -502,7 +503,7 @@ bool Decoder::decode_operand_(Operand operand) {
       }
       return true;
     }
-    default:  // UNDECODED
+    default:  // OPERAND_UNDECODED
       this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[.]");
       return false;
   }
@@ -536,10 +537,10 @@ size_t Decoder::decode() {
   if (index < std::size(OPCODE_DEFS)) {
     for (const uint8_t &operand_ref : OPCODE_DEFS[index].operands) {
       const uint8_t operand = progmem_read_byte(&operand_ref);
-      if (operand == NONE)
+      if (operand == OPERAND_NONE)
         break;
       if (this->offset_ >= this->frame_.size()) {
-        if (operand == OPTIONAL_PHYSICAL_ADDRESS) {
+        if (operand == OPERAND_OPTIONAL_PHYSICAL_ADDRESS) {
           this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[Off]");
         } else {
           this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[?]");

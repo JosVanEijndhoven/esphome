@@ -21,23 +21,23 @@ class Decoder final {
 
   /// The kinds of operand the decoder prints; an opcode lists up to two of them
   enum Operand : uint8_t {
-    NONE,
-    UNDECODED,  // printed as [.], and decoding stops: its length is not known
-    ABORT_REASON,
-    AUDIO_FORMAT,  // repeats to the end of the frame, at most 4 times
-    AUDIO_STATUS,
-    CEC_VERSION,
-    DEVICE_TYPE,
-    DISPLAY_CONTROL,
-    FEATURE_OPCODE,
-    OPTIONAL_PHYSICAL_ADDRESS,  // Off when absent
-    PHYSICAL_ADDRESS,
-    POWER_STATUS,
-    SHORT_AUDIO_DESCRIPTOR,  // repeats to the end of the frame
-    SYSTEM_AUDIO_STATUS,
-    TEXT,  // the rest of the frame
-    UI_COMMAND,
-    VENDOR_ID,
+    OPERAND_NONE,
+    OPERAND_UNDECODED,  // printed as [.], and decoding stops: its length is not known
+    OPERAND_ABORT_REASON,
+    OPERAND_AUDIO_FORMAT,  // repeats to the end of the frame, at most 4 times
+    OPERAND_AUDIO_STATUS,
+    OPERAND_CEC_VERSION,
+    OPERAND_DEVICE_TYPE,
+    OPERAND_DISPLAY_CONTROL,
+    OPERAND_FEATURE_OPCODE,
+    OPERAND_OPTIONAL_PHYSICAL_ADDRESS,  // Off when absent
+    OPERAND_PHYSICAL_ADDRESS,
+    OPERAND_POWER_STATUS,
+    OPERAND_SHORT_AUDIO_DESCRIPTOR,  // repeats to the end of the frame
+    OPERAND_SYSTEM_AUDIO_STATUS,
+    OPERAND_TEXT,  // the rest of the frame
+    OPERAND_UI_COMMAND,
+    OPERAND_VENDOR_ID,
   };
 
  protected:
