@@ -43,6 +43,8 @@ class Decoder final {
  protected:
   /// Appends one operand; false when decoding stops
   bool decode_operand_(Operand operand);
+  /// Appends one character without a bounds check: the line has room for the longest text
+  void append_char_(char c);
   /// Appends "[name]" for a string in flash
   void append_name_(ProgmemStr name);
   void append_physical_address_();

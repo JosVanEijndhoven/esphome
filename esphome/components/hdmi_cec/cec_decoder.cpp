@@ -358,10 +358,15 @@ static size_t find_opcode(uint8_t opcode) {
                                              [](size_t i) { return progmem_read_byte(&OPCODE_DEFS[i].opcode); });
 }
 
+void Decoder::append_char_(char c) {
+  this->line_[this->pos_++] = c;
+  this->line_[this->pos_] = '\0';
+}
+
 void Decoder::append_name_(ProgmemStr name) {
-  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[");
+  this->append_char_('[');
   this->pos_ = buf_append_str_p(this->line_, this->size_, this->pos_, reinterpret_cast<const char *>(name));
-  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "]");
+  this->append_char_(']');
 }
 
 void Decoder::append_physical_address_() {
@@ -380,7 +385,7 @@ void Decoder::append_short_audio_descriptor_() {
   const uint8_t widths = bytes[this->offset_ + 2] & 0x07;
   this->offset_ += 3;
 
-  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[");
+  this->append_char_('[');
   this->pos_ = buf_append_str_p(this->line_, this->size_, this->pos_,
                                 reinterpret_cast<const char *>(AudioFormats::get_progmem_str(format)));
   this->pos_ = buf_append_printf(this->line_, this->size_, this->pos_, " %uch", static_cast<unsigned>(channels));
@@ -388,7 +393,7 @@ void Decoder::append_short_audio_descriptor_() {
     char separator = ' ';
     for (uint8_t bit = 0; bit < SampleRates::COUNT; bit++) {
       if (rates & (1 << bit)) {
-        this->pos_ = buf_append_printf(this->line_, this->size_, this->pos_, "%c", separator);
+        this->append_char_(separator);
         this->pos_ = buf_append_str_p(this->line_, this->size_, this->pos_,
                                       reinterpret_cast<const char *>(SampleRates::get_progmem_str(bit)));
         separator = '/';
@@ -406,19 +411,19 @@ void Decoder::append_short_audio_descriptor_() {
     }
     this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "b");
   }
-  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "]");
+  this->append_char_(']');
 }
 
 // Text from the bus: printable ASCII only, so a newline, an escape or a null cannot break the log line
 void Decoder::append_text_() {
   const auto bytes = this->frame_.bytes();
-  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[");
+  this->append_char_('[');
   for (; this->offset_ < bytes.size(); this->offset_++) {
     const uint8_t c = bytes[this->offset_];
     // '"' would end the quoted decode early
     this->line_[this->pos_++] = (c >= 0x20 && c <= 0x7E && c != '"') ? static_cast<char>(c) : '.';
   }
-  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "]");
+  this->append_char_(']');
 }
 
 bool Decoder::decode_operand_(Operand operand) {
