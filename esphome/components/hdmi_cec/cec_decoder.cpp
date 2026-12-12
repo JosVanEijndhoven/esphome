@@ -1,441 +1,390 @@
-#include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <array>
-#include <algorithm>
-#include <initializer_list>
-
-#include "esphome/core/hal.h"
-#include "esphome/core/defines.h"
-#include "esphome/core/log.h"
-#include "esphome/core/progmem.h"
-
-#ifdef USE_HDMI_CEC_DECODER
-#include "hdmi_cec.h"
 #include "cec_decoder.h"
+
+#if defined(USE_HDMI_CEC_DECODER) && defined(ESPHOME_LOG_HAS_DEBUG)
+
+#include <algorithm>
+#include <cinttypes>
+#include <cstring>
+#include <iterator>
+
+#include "esphome/core/progmem.h"
 
 namespace esphome::hdmi_cec {
 
-// Compile-time helpers to determine the size of the longest string in the table
-static constexpr size_t cstr_len(const char *s) { return *s ? (1 + cstr_len(s + 1)) : 0; }
+using OpcodeDef = Decoder::OpcodeDef;
 
-static constexpr size_t max_str_len(std::initializer_list<const char *> list) {
-  size_t max_len = 0;
-  for (const auto *s : list) {
-    max_len = std::max(max_len, cstr_len(s));
-  }
-  return max_len + 1;
-}
+// Sorted by opcode; OPCODE_NAMES has the name at the same position
+static const OpcodeDef OPCODE_DEFS[] PROGMEM = {
+    {OPCODE_FEATURE_ABORT, {Decoder::FEATURE_OPCODE, Decoder::ABORT_REASON}},
+    {OPCODE_IMAGE_VIEW_ON, {}},
+    {OPCODE_TUNER_STEP_INCREMENT, {}},
+    {OPCODE_TUNER_STEP_DECREMENT, {}},
+    {OPCODE_TUNER_DEVICE_STATUS, {Decoder::UNDECODED}},
+    {OPCODE_GIVE_TUNER_DEVICE_STATUS, {Decoder::UNDECODED}},
+    {OPCODE_RECORD_ON, {Decoder::UNDECODED}},
+    {OPCODE_RECORD_STATUS, {Decoder::UNDECODED}},
+    {OPCODE_RECORD_OFF, {}},
+    {OPCODE_TEXT_VIEW_ON, {}},
+    {OPCODE_RECORD_TV_SCREEN, {}},
+    {OPCODE_GIVE_DECK_STATUS, {Decoder::UNDECODED}},
+    {OPCODE_DECK_STATUS, {Decoder::UNDECODED}},
+    {OPCODE_SET_MENU_LANGUAGE, {Decoder::UNDECODED}},
+    {OPCODE_CLEAR_ANALOG_TIMER, {Decoder::UNDECODED}},
+    {OPCODE_SET_ANALOG_TIMER, {Decoder::UNDECODED}},
+    {OPCODE_TIMER_STATUS, {Decoder::UNDECODED}},
+    {OPCODE_STANDBY, {}},
+    {OPCODE_PLAY, {Decoder::UNDECODED}},
+    {OPCODE_DECK_CONTROL, {Decoder::UNDECODED}},
+    {OPCODE_TIMER_CLEARED_STATUS, {Decoder::UNDECODED}},
+    {OPCODE_USER_CONTROL_PRESSED, {Decoder::UI_COMMAND}},
+    {OPCODE_USER_CONTROL_RELEASED, {}},
+    {OPCODE_GIVE_OSD_NAME, {}},
+    {OPCODE_SET_OSD_NAME, {Decoder::TEXT}},
+    {OPCODE_SET_OSD_STRING, {Decoder::DISPLAY_CONTROL, Decoder::TEXT}},
+    {OPCODE_SET_TIMER_PROGRAM_TITLE, {Decoder::UNDECODED}},
+    {OPCODE_SYSTEM_AUDIO_MODE_REQUEST, {Decoder::OPTIONAL_PHYSICAL_ADDRESS}},
+    {OPCODE_GIVE_AUDIO_STATUS, {}},
+    {OPCODE_SET_SYSTEM_AUDIO_MODE, {Decoder::SYSTEM_AUDIO_STATUS}},
+    {OPCODE_REPORT_AUDIO_STATUS, {Decoder::AUDIO_STATUS}},
+    {OPCODE_GIVE_SYSTEM_AUDIO_MODE_STATUS, {}},
+    {OPCODE_SYSTEM_AUDIO_MODE_STATUS, {Decoder::SYSTEM_AUDIO_STATUS}},
+    {OPCODE_ROUTING_CHANGE, {Decoder::PHYSICAL_ADDRESS, Decoder::PHYSICAL_ADDRESS}},
+    {OPCODE_ROUTING_INFORMATION, {Decoder::PHYSICAL_ADDRESS}},
+    {OPCODE_ACTIVE_SOURCE, {Decoder::PHYSICAL_ADDRESS}},
+    {OPCODE_GIVE_PHYSICAL_ADDRESS, {}},
+    {OPCODE_REPORT_PHYSICAL_ADDRESS, {Decoder::PHYSICAL_ADDRESS, Decoder::DEVICE_TYPE}},
+    {OPCODE_REQUEST_ACTIVE_SOURCE, {}},
+    {OPCODE_SET_STREAM_PATH, {Decoder::PHYSICAL_ADDRESS}},
+    {OPCODE_DEVICE_VENDOR_ID, {Decoder::VENDOR_ID}},
+    {OPCODE_VENDOR_COMMAND, {Decoder::UNDECODED}},
+    {OPCODE_VENDOR_REMOTE_BUTTON_DOWN, {Decoder::UNDECODED}},
+    {OPCODE_VENDOR_REMOTE_BUTTON_UP, {}},
+    {OPCODE_GIVE_DEVICE_VENDOR_ID, {}},
+    {OPCODE_MENU_REQUEST, {Decoder::UNDECODED}},
+    {OPCODE_MENU_STATUS, {Decoder::UNDECODED}},
+    {OPCODE_GIVE_DEVICE_POWER_STATUS, {}},
+    {OPCODE_REPORT_POWER_STATUS, {Decoder::POWER_STATUS}},
+    {OPCODE_GET_MENU_LANGUAGE, {}},
+    {OPCODE_SELECT_ANALOGUE_SERVICE, {Decoder::UNDECODED}},
+    {OPCODE_SELECT_DIGITAL_SERVICE, {Decoder::UNDECODED}},
+    {OPCODE_SET_DIGITAL_TIMER, {Decoder::UNDECODED}},
+    {OPCODE_CLEAR_DIGITAL_TIMER, {Decoder::UNDECODED}},
+    {OPCODE_SET_AUDIO_RATE, {Decoder::UNDECODED}},
+    {OPCODE_INACTIVE_SOURCE, {Decoder::PHYSICAL_ADDRESS}},
+    {OPCODE_CEC_VERSION, {Decoder::CEC_VERSION}},
+    {OPCODE_GET_CEC_VERSION, {}},
+    {OPCODE_VENDOR_COMMAND_WITH_ID, {Decoder::VENDOR_ID, Decoder::UNDECODED}},
+    {OPCODE_CLEAR_EXTERNAL_TIMER, {Decoder::UNDECODED}},
+    {OPCODE_SET_EXTERNAL_TIMER, {Decoder::UNDECODED}},
+    {OPCODE_REPORT_SHORT_AUDIO_DESCRIPTOR, {Decoder::SHORT_AUDIO_DESCRIPTOR}},
+    {OPCODE_REQUEST_SHORT_AUDIO_DESCRIPTOR, {Decoder::AUDIO_FORMAT}},
+    {OPCODE_INITIATE_ARC, {}},
+    {OPCODE_REPORT_ARC_INITIATED, {}},
+    {OPCODE_REPORT_ARC_TERMINATED, {}},
+    {OPCODE_REQUEST_ARC_INITIATION, {}},
+    {OPCODE_REQUEST_ARC_TERMINATION, {}},
+    {OPCODE_TERMINATE_ARC, {}},
+    {OPCODE_CDC_MESSAGE, {}},
+    {OPCODE_ABORT, {}},
+};
 
-// Declaration type of the many string tables for concise initialization.
-// Mapped into flash memory dependent on platform
-#define STR_TABLE(name, ...) \
-  static const char name[std::initializer_list<const char *>(__VA_ARGS__).size()][max_str_len(__VA_ARGS__)] PROGMEM = \
-      __VA_ARGS__
+PROGMEM_STRING_TABLE(OpcodeNames, "Feature Abort", "Image View On", "Tuner Step Increment", "Tuner Step Decrement",
+                     "Tuner Device Status", "Give Tuner Device Status", "Record On", "Record Status", "Record Off",
+                     "Text View On", "Record TV Screen", "Give Deck Status", "Deck Status", "Set Menu Language",
+                     "Clear Analogue Timer", "Set Analogue Timer", "Timer Status", "Standby", "Play", "Deck Control",
+                     "Timer Cleared Status", "User Control Pressed", "User Control Released", "Give OSD Name",
+                     "Set OSD Name", "Set OSD String", "Set Timer Program Title", "System Audio Mode Request",
+                     "Give Audio Status", "Set System Audio Mode", "Report Audio Status",
+                     "Give System Audio Mode Status", "System Audio Mode Status", "Routing Change",
+                     "Routing Information", "Active Source", "Give Physical Address", "Report Physical Address",
+                     "Request Active Source", "Set Stream Path", "Device Vendor ID", "Vendor Command",
+                     "Vendor Remote Button Down", "Vendor Remote Button Up", "Give Device Vendor ID", "Menu Request",
+                     "Menu Status", "Give Device Power Status", "Report Power Status", "Get Menu Language",
+                     "Select Analogue Service", "Select Digital Service", "Set Digital Timer", "Clear Digital Timer",
+                     "Set Audio Rate", "Inactive Source", "CEC Version", "Get CEC Version", "Vendor Command With ID",
+                     "Clear External Timer", "Set External Timer", "Report Short Audio Descriptor",
+                     "Request Short Audio Descriptor", "Initiate ARC", "Report ARC Initiated", "Report ARC Terminated",
+                     "Request ARC Initiation", "Request ARC Termination", "Terminate ARC", "CDC Message", "Abort", "?");
+static_assert(OpcodeNames::COUNT == std::size(OPCODE_DEFS) + 1);
 
-// See 'short audio descriptor' in https://en.wikipedia.org/wiki/Extended_Display_Identification_Data
-STR_TABLE(AUDIO_FORMATS, {"reserved", "LPCM", "AC3", "MPEG-1", "MP3", "MPEG-2", "AAC", "DTS", "ATRAC", "DSD", "DD+",
-                          "DTS-HD", "MAT/Dolby TrueHD", "DST Audio", "WMA Pro", "Extension?"});
+// Sorted; VendorNames has the name at the same position
+static const uint32_t VENDOR_IDS[] PROGMEM = {
+    0x000039, 0x0000F0, 0x0005CD, 0x000678, 0x000982, 0x0009B0, 0x000CB8, 0x000CE7, 0x0010FA, 0x001582,
+    0x001950, 0x001A11, 0x0020C7, 0x002467, 0x008045, 0x00903E, 0x009053, 0x00A0DE, 0x00D0D5, 0x00E036,
+    0x00E091, 0x08001F, 0x080046, 0x18C086, 0x534850, 0x6B746D, 0x8065E9, 0x9C645E,
+};
+PROGMEM_STRING_TABLE(VendorNames, "Toshiba", "Samsung", "Denon", "Marantz", "Loewe", "Onkyo", "Medion", "Toshiba",
+                     "Apple", "Pulse Eight", "Harman Kardon", "Google", "Akai", "AOC", "Panasonic", "Philips", "Daewoo",
+                     "Yamaha", "Grundig", "Pioneer", "LG", "Sharp", "Sony", "Broadcom", "Sharp", "Vizio", "Benq",
+                     "Harman Kardon");
+static_assert(VendorNames::COUNT == std::size(VENDOR_IDS));
 
-STR_TABLE(AUDIO_SAMPLERATES, {"32", "44.1", "48", "88.2", "96", "176.4", "192", "Reserved"});
+// The last entry is broadcast
+PROGMEM_STRING_TABLE(AddressNames, "TV", "RecordingDev1", "RecordingDev2", "Tuner1", "PlaybackDev1", "AudioSystem",
+                     "Tuner2", "Tuner3", "PlaybackDev2", "RecordingDev3", "Tuner4", "PlaybackDev3", "Reserved",
+                     "Reserved", "SpecificUse", "Unregistered", "All");
+PROGMEM_STRING_TABLE(AbortReasons, "Unrecognized opcode", "Not in correct mode to respond", "Cannot provide source",
+                     "Invalid operand", "Refused", "Unable to determine", "?");
+// Short audio descriptor formats, as in EDID
+PROGMEM_STRING_TABLE(AudioFormats, "reserved", "LPCM", "AC3", "MPEG-1", "MP3", "MPEG-2", "AAC", "DTS", "ATRAC", "DSD",
+                     "DD+", "DTS-HD", "MAT/Dolby TrueHD", "DST Audio", "WMA Pro", "Extension?", "?");
+// Sample rates in kHz, one per bit; bit 7 is reserved
+PROGMEM_STRING_TABLE(SampleRates, "32", "44.1", "48", "88.2", "96", "176.4", "192");
+PROGMEM_STRING_TABLE(CecVersions, "?", "1.2", "1.2a", "1.3", "1.3a", "1.4", "2.0", "2.x", "2.x", "?");
+PROGMEM_STRING_TABLE(DeviceTypes, "TV", "Recording Device", "Reserved", "Tuner", "Playback Device", "Audio System",
+                     "CEC Switch", "Video Processor", "?");
+PROGMEM_STRING_TABLE(DisplayControls, "Default time", "Until cleared", "Clear previous", "Reserved");
+PROGMEM_STRING_TABLE(PowerStatuses, "On", "Standby", "Standby->On", "On->Standby", "?");
+PROGMEM_STRING_TABLE(SystemAudioStatuses, "Off", "On", "?");
+// UI command codes 0x00 to 0x76 of HDMI 1.4 CEC; the last entry is every code above
+PROGMEM_STRING_TABLE(
+    UiCommands,
+    /* 0x00 */ "Select", "Up", "Down", "Left", "Right", "Right-Up", "Right-Down", "Left-Up",
+    /* 0x08 */ "Left-Down", "Root Menu", "Setup Menu", "Contents Menu", "Favorite Menu", "Exit", "Reserved", "Reserved",
+    /* 0x10 */ "Media Top Menu", "Media Context-sensitive Menu", "Reserved", "Reserved", "Reserved", "Reserved",
+    "Reserved", "Reserved",
+    /* 0x18 */ "Reserved", "Reserved", "Reserved", "Reserved", "Reserved", "Number Entry Mode", "11", "12",
+    /* 0x20 */ "0", "1", "2", "3", "4", "5", "6", "7",
+    /* 0x28 */ "8", "9", "Dot", "Enter", "Clear", "Reserved", "Reserved", "Next Favorite",
+    /* 0x30 */ "Channel Up", "Channel Down", "Previous Channel", "Sound Select", "Input Select", "Display Information",
+    "Help", "Page Up",
+    /* 0x38 */ "Page Down", "Reserved", "Reserved", "Reserved", "Reserved", "Reserved", "Reserved", "Reserved",
+    /* 0x40 */ "Power", "Volume Up", "Volume Down", "Mute", "Play", "Stop", "Pause", "Record",
+    /* 0x48 */ "Rewind", "Fast forward", "Eject", "Forward", "Backward", "Stop-Record", "Pause-Record", "Reserved",
+    /* 0x50 */ "Angle", "Sub picture", "Video on Demand", "Electronic Program Guide", "Timer Programming",
+    "Initial Configuration", "Select Broadcast Type", "Select Sound Presentation",
+    /* 0x58 */ "Reserved", "Reserved", "Reserved", "Reserved", "Reserved", "Reserved", "Reserved", "Reserved",
+    /* 0x60 */ "Play Function", "Pause-Play Function", "Record Function", "Pause-Record Function", "Stop Function",
+    "Mute Function", "Restore Volume Function", "Tune Function",
+    /* 0x68 */ "Select Media Function", "Select A/V Input Function", "Select Audio Input Function",
+    "Power Toggle Function", "Power Off Function", "Power On Function", "Reserved", "Reserved",
+    /* 0x70 */ "Reserved", "F1 (Blue)", "F2 (Red)", "F3 (Green)", "F4 (Yellow)", "F5", "Data", "Reserved");
+static_assert(UiCommands::COUNT == 0x78);
 
-/// Lookup method for different tables which are sorted by 'key' in increasing order
-template<typename T, typename KeyT, size_t N> bool find(const T (&table)[N], const KeyT key, T &out_item) {
-  unsigned int low = 0;
-  unsigned int high = N;
+// The longest short audio descriptor: "[MAT/Dolby TrueHD 8ch 32/44.1/48/88.2/96/176.4/192kHz]"; LPCM adds
+// " 16/20/24b" to a 4 character name. SampleRates::BLOB_SIZE - 1 is every rate with a '/' between them.
+static constexpr size_t SHORT_AUDIO_DESCRIPTOR_LENGTH =
+    std::max<size_t>(AudioFormats::MAX_LENGTH, 4 + 10) + 4 + 1 + (SampleRates::BLOB_SIZE - 1) + 3 + 2;
+// A frame has 14 operand bytes at most, so 4 descriptors; the address names, " to ", " <" and ">" come first
+static_assert(2 * AddressNames::MAX_LENGTH + 4 + 2 + OpcodeNames::MAX_LENGTH + 1 + 4 * SHORT_AUDIO_DESCRIPTOR_LENGTH <=
+              Frame::DECODED_TEXT_LENGTH);
+// The next longest operands, those of Feature Abort, fit in the same room
+static_assert(OpcodeNames::MAX_LENGTH + AbortReasons::MAX_LENGTH + 4 <= 4 * SHORT_AUDIO_DESCRIPTOR_LENGTH);
 
+/// The position of key in a sorted table of N keys, or N when it is not there
+template<size_t N, typename F> static size_t find_sorted(uint32_t key, F key_at) {
+  size_t low = 0;
+  size_t high = N;
   while (low < high) {
-    unsigned int mid = low + (high - low) / 2;
-    progmem_memcpy(&out_item, &table[mid], sizeof(T));
-
-    if (out_item.key() < key) {
+    const size_t mid = low + (high - low) / 2;
+    const uint32_t mid_key = key_at(mid);
+    if (mid_key < key) {
       low = mid + 1;
-    } else if (out_item.key() > key) {
+    } else if (mid_key > key) {
       high = mid;
     } else {
-      return true;
+      return mid;
     }
   }
+  return N;
+}
+
+static size_t find_opcode(uint8_t opcode) {
+  return find_sorted<std::size(OPCODE_DEFS)>(opcode,
+                                             [](size_t i) { return progmem_read_byte(&OPCODE_DEFS[i].opcode); });
+}
+
+void Decoder::append_name_(ProgmemStr name) {
+  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[");
+  this->pos_ = buf_append_str_p(this->line_, this->size_, this->pos_, reinterpret_cast<const char *>(name));
+  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "]");
+}
+
+void Decoder::append_physical_address_() {
+  const uint8_t high = this->frame_.bytes()[this->offset_];
+  const uint8_t low = this->frame_.bytes()[this->offset_ + 1];
+  this->offset_ += 2;
+  this->pos_ = buf_append_printf(this->line_, this->size_, this->pos_, "[%X.%X.%X.%X]", high_nibble(high),
+                                 low_nibble(high), high_nibble(low), low_nibble(low));
+}
+
+void Decoder::append_short_audio_descriptor_() {
+  const auto bytes = this->frame_.bytes();
+  const uint8_t format = (bytes[this->offset_] >> 3) & 0x0F;
+  const uint8_t channels = (bytes[this->offset_] & 0x07) + 1;
+  const uint8_t rates = bytes[this->offset_ + 1] & 0x7F;
+  const uint8_t widths = bytes[this->offset_ + 2] & 0x07;
+  this->offset_ += 3;
+
+  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[");
+  this->pos_ = buf_append_str_p(this->line_, this->size_, this->pos_,
+                                reinterpret_cast<const char *>(AudioFormats::get_progmem_str(format)));
+  this->pos_ = buf_append_printf(this->line_, this->size_, this->pos_, " %uch", static_cast<unsigned>(channels));
+  if (rates != 0) {
+    char separator = ' ';
+    for (uint8_t bit = 0; bit < SampleRates::COUNT; bit++) {
+      if (rates & (1 << bit)) {
+        this->pos_ = buf_append_printf(this->line_, this->size_, this->pos_, "%c", separator);
+        this->pos_ = buf_append_str_p(this->line_, this->size_, this->pos_,
+                                      reinterpret_cast<const char *>(SampleRates::get_progmem_str(bit)));
+        separator = '/';
+      }
+    }
+    this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "kHz");
+  }
+  if (format == 1 && widths != 0) {  // LPCM: 16, 20 and 24 bit samples
+    char separator = ' ';
+    for (uint8_t bit = 0; bit < 3; bit++) {
+      if (widths & (1 << bit)) {
+        this->pos_ = buf_append_printf(this->line_, this->size_, this->pos_, "%c%d", separator, 16 + 4 * bit);
+        separator = '/';
+      }
+    }
+    this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "b");
+  }
+  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "]");
+}
+
+// Text from the bus: printable ASCII only, so a newline, an escape or a null cannot break the log line
+void Decoder::append_text_() {
+  const auto bytes = this->frame_.bytes();
+  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[");
+  for (; this->offset_ < bytes.size() && this->pos_ + 1 < this->size_; this->offset_++) {
+    const uint8_t c = bytes[this->offset_];
+    this->line_[this->pos_++] = (c >= 0x20 && c <= 0x7E) ? static_cast<char>(c) : '.';
+  }
+  this->offset_ = bytes.size();
+  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "]");
+}
+
+bool Decoder::decode_operand_(Operand operand) {
+  const auto bytes = this->frame_.bytes();
+  const size_t left = bytes.size() - this->offset_;
+  const uint8_t value = bytes[this->offset_];
+  switch (operand) {
+    case ABORT_REASON:
+      this->offset_++;
+      this->append_name_(AbortReasons::get_progmem_str(value));
+      return true;
+    case AUDIO_FORMAT:
+      for (; this->offset_ < bytes.size(); this->offset_++)
+        this->append_name_(AudioFormats::get_progmem_str(bytes[this->offset_]));
+      return true;
+    case AUDIO_STATUS:
+      this->offset_++;
+      this->pos_ =
+          buf_append_printf(this->line_, this->size_, this->pos_, "[Mute=%d,Vol=%d%%]", value >> 7, value & 0x7F);
+      return true;
+    case CEC_VERSION:
+      this->offset_++;
+      this->append_name_(CecVersions::get_progmem_str(value));
+      return true;
+    case DEVICE_TYPE:
+      this->offset_++;
+      this->append_name_(DeviceTypes::get_progmem_str(value));
+      return true;
+    case DISPLAY_CONTROL:
+      this->offset_++;
+      this->append_name_(DisplayControls::get_progmem_str(value >> 6));
+      return true;
+    case FEATURE_OPCODE:
+      this->offset_++;
+      this->append_name_(OpcodeNames::get_progmem_str(find_opcode(value)));
+      return true;
+    case OPTIONAL_PHYSICAL_ADDRESS:
+    case PHYSICAL_ADDRESS:
+      if (left < 2)
+        break;
+      this->append_physical_address_();
+      return true;
+    case POWER_STATUS:
+      this->offset_++;
+      this->append_name_(PowerStatuses::get_progmem_str(value));
+      return true;
+    case SHORT_AUDIO_DESCRIPTOR:
+      if (left < 3)
+        break;
+      while (bytes.size() - this->offset_ >= 3)
+        this->append_short_audio_descriptor_();
+      return true;
+    case SYSTEM_AUDIO_STATUS:
+      this->offset_++;
+      this->append_name_(SystemAudioStatuses::get_progmem_str(value));
+      return true;
+    case TEXT:
+      this->append_text_();
+      return true;
+    case UI_COMMAND:
+      this->offset_++;
+      this->append_name_(UiCommands::get_progmem_str(value));
+      return true;
+    case VENDOR_ID: {
+      if (left < 3)
+        break;
+      const uint32_t id = encode_uint24(value, bytes[this->offset_ + 1], bytes[this->offset_ + 2]);
+      this->offset_ += 3;
+      const size_t index =
+          find_sorted<std::size(VENDOR_IDS)>(id, [](size_t i) { return progmem_load(&VENDOR_IDS[i]); });
+      if (index < VendorNames::COUNT) {
+        this->append_name_(VendorNames::get_progmem_str(index));
+      } else {
+        this->pos_ = buf_append_printf(this->line_, this->size_, this->pos_, "[ID=%06" PRIx32 "]", id);
+      }
+      return true;
+    }
+    default:  // UNDECODED
+      this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[.]");
+      return false;
+  }
+  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[?]");
   return false;
 }
 
-template<uint32_t OPERANDS> bool Decoder::do_operand_() {
-  if (OPERANDS <= 0xFF) {
-    // generic function called for single operand of unkown type and length
-    return append_operand_(".");
-  } else {
-    // generic function to handle two or more operands
-    return do_operand_<OPERANDS & 0xFF>() && do_operand_<(OPERANDS >> 8u)>();
+size_t Decoder::decode() {
+  this->pos_ =
+      buf_append_str_p(this->line_, this->size_, this->pos_,
+                       reinterpret_cast<const char *>(AddressNames::get_progmem_str(this->frame_.initiator_addr())));
+  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, " to ");
+  const uint8_t destination = this->frame_.is_broadcast() ? AddressNames::LAST_INDEX : this->frame_.destination_addr();
+  this->pos_ = buf_append_str_p(this->line_, this->size_, this->pos_,
+                                reinterpret_cast<const char *>(AddressNames::get_progmem_str(destination)));
+  if (this->frame_.size() < 2) {
+    this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, " Ping");
+    return this->pos_;
   }
-}
 
-#define APPEND_LINE(...) (length_ = buf_append_printf(line_, size_, length_, __VA_ARGS__))
-
-/**
- * List of specialised operand decode functions, one function per operand type.
- * (Not fully complete, might be extended later)
- */
-template<> bool Decoder::do_operand_<Decoder::NONE>() { return false; }
-
-template<> bool Decoder::do_operand_<Decoder::ABORT_REASON>() {
-  STR_TABLE(NAMES, {"Unrecognized opcode", "Not in correct mode to respond", "Cannot provide source", "Invalid operand",
-                    "Refused", "Unable to determine"});
-  return append_operand_(NAMES);
-}
-
-template<> bool Decoder::do_operand_<Decoder::AUDIO_FORMAT>() {
-  // this type of operand comes in a sequence, until exhausted
-  bool ok = true;
-  while (ok && (offset_ < frame_.size())) {
-    ok = append_operand_(AUDIO_FORMATS);
-  }
-  return ok;
-}
-
-template<> bool Decoder::do_operand_<Decoder::AUDIO_STATUS>() {
-  char line[20];
-  if (offset_ < frame_.size()) {
-    uint8_t field = frame_.at(offset_);
-    std::snprintf(line, sizeof(line), "Mute=%d,Vol=%d%%", (field >> 7), (field & 0x7f));
-    return append_operand_(line);
-  } else {
-    return append_operand_("?");
-  }
-}
-
-template<> bool Decoder::do_operand_<Decoder::DEVICE_TYPE>() {
-  STR_TABLE(NAMES, {"TV", "Recording Device", "Reserved", "Tuner", "Playback Device", "Audio System", "CEC Switch",
-                    "Video Processor"});
-  return append_operand_(NAMES);
-}
-
-template<> bool Decoder::do_operand_<Decoder::DISPLAY_CONTROL>() {
-  STR_TABLE(NAMES, {"Default time", "Until cleared", "Clear previous", "Reserved"});
-  if (offset_ >= frame_.size())
-    return this->append_operand_("?");
-  char name[sizeof(NAMES[0])];
-  progmem_memcpy(name, NAMES[this->frame_.at(this->offset_) >> 6], sizeof(name));
-  return append_operand_(name);
-}
-
-template<> bool Decoder::do_operand_<Decoder::FEATURE_OPCODE>() {
-  if (offset_ >= frame_.size()) {
-    return false;
-  }
-  uint8_t opcode = frame_.at(offset_);
-  Decoder::OpcodeDef opcode_def;
-  if (find(OPCODE_TABLE, opcode, opcode_def)) {
-    return append_operand_(&opcode_def.name_[0]);
-  }
-  return append_operand_("?");
-}
-
-template<> bool Decoder::do_operand_<Decoder::OSD_STRING>() {
-  char line[20];  // frame size() is at most 16
-  unsigned int i;
-  for (i = 0; i < frame_.size() - offset_; i++) {
-    line[i] = (char) (frame_.at(offset_ + i));
-  }
-  line[i] = '\0';           // append '\0' termination: that is likely NOT part of the frame
-  offset_ = frame_.size();  // no useful data further in this frame
-  return append_operand_(line);
-}
-
-template<> bool Decoder::do_operand_<Decoder::PHYSICAL_ADDRESS>() {
-  // Exception: if this is an operand of <System Audio Mode Request> 0x70, then this operand is
-  // merely optional, and its absence means 'Off'
-  if (frame_.at(1) == 0x70 && offset_ >= frame_.size()) {
-    return append_operand_("Off");
-  }
-  if (offset_ + 1 >= frame_.size()) {
-    return append_operand_("?", 2);
-  }
-  char line[12];
-  std::snprintf(line, sizeof(line), "%1x.%1x.%1x.%1x", (frame_.at(offset_) >> 4) & 0xF, frame_.at(offset_) & 0xF,
-                (frame_.at(offset_ + 1) >> 4) & 0xF, frame_.at(offset_ + 1) & 0xF);
-  return append_operand_(line, 2);
-}
-
-template<> bool Decoder::do_operand_<Decoder::POWER_STATUS>() {
-  STR_TABLE(NAMES, {"On", "Standby", "Standby->On", "On->Standby"});
-  return append_operand_(NAMES);
-}
-
-template<> bool Decoder::do_operand_<Decoder::SHORT_AUDIO_DESCRIPTOR>() {
-  // The frame can have a sequence of these operands, count is not fixed;
-  // each such operand takes 3 bytes in the frame.
-  // For a specification of this "Short Audio descriptor" format, see the Wikipedia page on
-  // "Extended Display Identification Data (EDID)", section "Audio Data Blocks".
-  std::array<char, 100> line;
-  uint32_t pos = 0;
-  bool ok = true;
-  while (ok && (offset_ + 2 < frame_.size())) {
-    const uint8_t descriptor = frame_.at(offset_);
-    uint8_t format = (descriptor >> 3) & 0x0F;
-    pos = buf_append_str_p(&line[0], line.size(), 0, AUDIO_FORMATS[format]);
-    pos = buf_append_printf(&line[0], line.size(), pos, ",num_channels=%d", (descriptor & 0x07) + 1);
-    uint8_t rates = frame_.at(offset_ + 1);
-    for (int bit = 0; rates; bit++, rates >>= 1) {
-      if (rates & 0x1) {
-        // show support of various audio sample rates
-        pos = buf_append_str(&line[0], line.size(), pos, ",");
-        pos = buf_append_str_p(&line[0], line.size(), pos, AUDIO_SAMPLERATES[bit]);
-        pos = buf_append_str_p(&line[0], line.size(), pos, "kHz");
-      }
-    }
-    if (format == 1) {
-      // for LPCM format
-      uint8_t widths = frame_.at(offset_ + 2) & 0x7;
-      for (int i = 0; widths; i++, widths >>= 1) {
-        if (widths & 0x1) {
-          // show support of audio samble bit widths of 16, 20, and/or 24
-          pos = buf_append_printf(&line[0], line.size(), pos, ",%dbits", (16 + 4 * i));
+  const size_t index = find_opcode(this->frame_.opcode());
+  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, " <");
+  this->pos_ = buf_append_str_p(this->line_, this->size_, this->pos_,
+                                reinterpret_cast<const char *>(OpcodeNames::get_progmem_str(index)));
+  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, ">");
+  if (index < std::size(OPCODE_DEFS)) {
+    for (const uint8_t &operand_ref : OPCODE_DEFS[index].operands) {
+      const uint8_t operand = progmem_read_byte(&operand_ref);
+      if (operand == NONE)
+        break;
+      if (this->offset_ >= this->frame_.size()) {
+        if (operand == OPTIONAL_PHYSICAL_ADDRESS) {
+          this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[Off]");
+        } else {
+          this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[?]");
         }
+        break;
       }
+      if (!this->decode_operand_(static_cast<Operand>(operand)))
+        break;
     }
-    ok = append_operand_(line.data(), 3);
-  }
-  // Note: Further descriptor 'extensions' not yet decoded
-  return ok;
-}
-
-template<> bool Decoder::do_operand_<Decoder::SYSTEM_AUDIO_STATUS>() {
-  STR_TABLE(NAMES, {"Off", "On"});
-  return append_operand_(NAMES);
-}
-
-// A large table of names of UI Commands is split in 4 sections, so that:
-// a) each section does not exceed the size restriction of PROGMEM_STRING_TABLE
-// b) the remaining intervals in between these pieces are specified "reserved" in CEC
-PROGMEM_STRING_TABLE(UICommands0x00To11, "Select", "Up", "Down", "Left", "Right", "Right-Up", "Right-Down", "Left-Up",
-                     /* 0x08 = */ "Left-Down", "Root Menu", "Setup Menu", "Contents Menu", "Favorite Menu", "Exit",
-                     "Reserved", "Reserved",
-                     /* 0x10 = */ "Media Top Menu", "Media Context-sensitive Menu");
-PROGMEM_STRING_TABLE(UICommands0x1DTo38, "Number Entry Mode", "11", "12",
-                     /* 0x20 = */ "0", "1", "2", "3", "4", "5", "6", "7",
-                     /* 0x28 = */ "8", "9", "Dot", "Enter", "Clear", "Reserved", "Reserved", "Next Favorite",
-                     /* 0x30 = */ "Channel Up", "Channel Down", "Previous Channel", "Sound Select", "Input Select",
-                     "Display Information", "Help", "Page Up",
-                     /* 0x38 = */ "Page Down");
-PROGMEM_STRING_TABLE(UICommands0x40To57, "Power", "Volume Up", "Volume Down", "Mute", "Play", "Stop", "Pause", "Record",
-                     /* 0x48 = */ "Rewind", "Fast forward", "Eject", "Forward", "Backward", "Stop-Record",
-                     "Pause-Record", "Reserved",
-                     /* 0x50 = */ "Angle", "Sub picture", "Video on Demand", "Electronic Program Guide",
-                     "Timer Programming", "Initial Configuration", "Select Broadcast Type",
-                     "Select Sound Presentation");
-PROGMEM_STRING_TABLE(UICommands0x60To76, "Play Function", "Pause-Play Function", "Record Function",
-                     "Pause-Record Function", "Stop Function", "Mute Function", "Restore Volume Function",
-                     "Tune Function",
-                     /* 0x68 = */ "Select Media Function", "Select A/V Input Function", "Select Audio Input Function",
-                     "Power Toggle Function", "Power Off Function", "Power On Function", "Reserved", "Reserved",
-                     /* 0x70 = */ "Reserved", "F1 (Blue)", "F2 (Red)", "F3 (Green)", "F4 (Yellow)", "F5", "Data");
-
-template<> bool Decoder::do_operand_<Decoder::UI_COMMAND>() {
-  if (this->offset_ >= this->frame_.size()) {
-    return this->append_operand_("?");
-  }
-  uint8_t command = frame_.at(offset_);
-  ProgmemStr command_name = (command <= 0x11)                      ? UICommands0x00To11::get_progmem_str(command)
-                            : (command >= 0x1D && command <= 0x38) ? UICommands0x1DTo38::get_progmem_str(command - 0x1D)
-                            : (command >= 0x40 && command <= 0x57) ? UICommands0x40To57::get_progmem_str(command - 0x40)
-                            : (command >= 0x60 && command <= 0x76)
-                                ? UICommands0x60To76::get_progmem_str(command - 0x60)
-                                : UICommands0x60To76::get_progmem_str(0x10);  // otherwise: "Reserved"
-  static constexpr size_t MAX_LENGTH = std::max({UICommands0x00To11::MAX_LENGTH, UICommands0x1DTo38::MAX_LENGTH,
-                                                 UICommands0x40To57::MAX_LENGTH, UICommands0x60To76::MAX_LENGTH});
-  char name[MAX_LENGTH + 1];
-  ESPHOME_strncpy_P(name, reinterpret_cast<const char *>(command_name), sizeof(name));
-  name[sizeof(name) - 1] = '\0';
-  bool ok = append_operand_(name);
-  if (!ok) {
-    return false;
-  }
-  // out of the 100+ UI commands, a few exceptional UI commands have appended an extra parameter:
-  switch (command) {
-    case 0x56:
-      return do_operand_<UI_BROADCAST_TYPE>();
-    case 0x57:
-      return do_operand_<UI_SOUND_PRESENTATION_CONTROL>();
-    case 0x60:
-      return do_operand_<PLAY_MODE>();
-    case 0x67:
-      return do_operand_<CHANNEL_IDENTIFIER>();
-    case 0x68:
-      return do_operand_<UI_FUNCTION_MEDIA>();
-    case 0x69:
-      return do_operand_<UI_FUNCTION_SELECT_AV_INPUT>();
-    case 0x6A:
-      return do_operand_<UI_FUNCTION_SELECT_AUDIO_INPUT>();
-    default:
-      return ok;
-  }
-}
-
-template<> bool Decoder::do_operand_<Decoder::VENDOR_ID>() {
-  if (offset_ + 2 >= frame_.size()) {
-    return append_operand_("?", 3);
-  }
-  uint32_t id =
-      (uint32_t) (frame_.at(offset_)) << 16 | (uint32_t) (frame_.at(offset_ + 1)) << 8 | frame_.at(offset_ + 2);
-  Decoder::VendorDef vendor_def;
-  if (find(VENDOR_TABLE, id, vendor_def)) {
-    return append_operand_(&vendor_def.name_[0], 3);
-  } else {
-    // if the hdmi-cec vendor id is not in our list, the id value itself is printed.
-    char line[12];
-    std::snprintf(line, sizeof(line), "ID=%06x", (unsigned int) id);
-    return append_operand_(line, 3);
-  }
-}
-
-template<> bool Decoder::do_operand_<Decoder::CEC_VERSION>() {
-  STR_TABLE(NAMES, {"?", "1.2", "1.2a", "1.3", "1.3a", "1.4", "2.0", "2.x", "2.x"});
-  return append_operand_(NAMES);
-}
-
-const Decoder::OpcodeDef Decoder::OPCODE_TABLE[71] PROGMEM = {
-    // Must be given sorted on increasing opcode:
-    // opcode,   name,       function pointer with specification of its operands
-    {OPCODE_FEATURE_ABORT, "Feature Abort", &Decoder::do_operand_<two(FEATURE_OPCODE, ABORT_REASON)>},
-    {OPCODE_IMAGE_VIEW_ON, "Image View On", &Decoder::do_operand_<NONE>},
-    {OPCODE_TUNER_STEP_INCREMENT, "Tuner Step Increment", &Decoder::do_operand_<NONE>},
-    {OPCODE_TUNER_STEP_DECREMENT, "Tuner Step Decrement", &Decoder::do_operand_<NONE>},
-    {OPCODE_TUNER_DEVICE_STATUS, "Tuner Device Status", &Decoder::do_operand_<TUNER_DEVICE_INFO>},
-    {OPCODE_GIVE_TUNER_DEVICE_STATUS, "Give Tuner Device Status", &Decoder::do_operand_<STATUS_REQUEST>},
-    {OPCODE_RECORD_ON, "Record On", &Decoder::do_operand_<RECORD_SOURCE>},
-    {OPCODE_RECORD_STATUS, "Record Status", &Decoder::do_operand_<RECORD_STATUS_INFO>},
-    {OPCODE_RECORD_OFF, "Record Off", &Decoder::do_operand_<NONE>},
-    {OPCODE_TEXT_VIEW_ON, "Text View On", &Decoder::do_operand_<NONE>},
-    {OPCODE_RECORD_TV_SCREEN, "Record TV Screen", &Decoder::do_operand_<NONE>},
-    {OPCODE_GIVE_DECK_STATUS, "Give Deck Status", &Decoder::do_operand_<STATUS_REQUEST>},
-    {OPCODE_DECK_STATUS, "Deck Status", &Decoder::do_operand_<DECK_INFO>},
-    {OPCODE_SET_MENU_LANGUAGE, "Set Menu Language", &Decoder::do_operand_<LANGUAGE>},
-    {OPCODE_CLEAR_ANALOG_TIMER, "Clear Analogue Timer", &Decoder::do_operand_<two(START_DATE_TIME, DURATION)>},
-    {OPCODE_SET_ANALOG_TIMER, "Set Analogue Timer", &Decoder::do_operand_<two(START_DATE_TIME, DURATION)>},
-    {OPCODE_TIMER_STATUS, "Timer Status", &Decoder::do_operand_<TIMER_STATUS_DATA>},
-    {OPCODE_STANDBY, "Standby", &Decoder::do_operand_<NONE>},
-    {OPCODE_PLAY, "Play", &Decoder::do_operand_<PLAY_MODE>},
-    {OPCODE_DECK_CONTROL, "Deck Control", &Decoder::do_operand_<DECK_CONTROL_MODE>},
-    {OPCODE_TIMER_CLEARED_STATUS, "Timer Cleared Status", &Decoder::do_operand_<TIMER_CLEARED_STATUS_DATA>},
-    {OPCODE_USER_CONTROL_PRESSED, "User Control Pressed", &Decoder::do_operand_<UI_COMMAND>},
-    {OPCODE_USER_CONTROL_RELEASED, "User Control Released", &Decoder::do_operand_<NONE>},
-    {OPCODE_GIVE_OSD_NAME, "Give OSD Name", &Decoder::do_operand_<NONE>},
-    {OPCODE_SET_OSD_NAME, "Set OSD Name", &Decoder::do_operand_<OSD_NAME>},
-    {OPCODE_SET_OSD_STRING, "Set OSD String", &Decoder::do_operand_<two(DISPLAY_CONTROL, OSD_STRING)>},
-    {OPCODE_SET_TIMER_PROGRAM_TITLE, "Set Timer Program Title", &Decoder::do_operand_<PROGRAM_TITLE_STRING>},
-    {OPCODE_SYSTEM_AUDIO_MODE_REQUEST, "System Audio Mode Request", &Decoder::do_operand_<PHYSICAL_ADDRESS>},
-    {OPCODE_GIVE_AUDIO_STATUS, "Give Audio Status", &Decoder::do_operand_<NONE>},
-    {OPCODE_SET_SYSTEM_AUDIO_MODE, "Set System Audio Mode", &Decoder::do_operand_<SYSTEM_AUDIO_STATUS>},
-    {OPCODE_REPORT_AUDIO_STATUS, "Report Audio Status", &Decoder::do_operand_<AUDIO_STATUS>},
-    {OPCODE_GIVE_SYSTEM_AUDIO_MODE_STATUS, "Give System Audio Mode Status", &Decoder::do_operand_<NONE>},
-    {OPCODE_SYSTEM_AUDIO_MODE_STATUS, "System Audio Mode Status", &Decoder::do_operand_<SYSTEM_AUDIO_STATUS>},
-    {OPCODE_ROUTING_CHANGE, "Routing Change", &Decoder::do_operand_<two(PHYSICAL_ADDRESS, PHYSICAL_ADDRESS)>},
-    {OPCODE_ROUTING_INFORMATION, "Routing Information", &Decoder::do_operand_<PHYSICAL_ADDRESS>},
-    {OPCODE_ACTIVE_SOURCE, "Active Source", &Decoder::do_operand_<PHYSICAL_ADDRESS>},
-    {OPCODE_GIVE_PHYSICAL_ADDRESS, "Give Physical Address", &Decoder::do_operand_<NONE>},
-    {OPCODE_REPORT_PHYSICAL_ADDRESS, "Report Physical Address",
-     &Decoder::do_operand_<two(PHYSICAL_ADDRESS, DEVICE_TYPE)>},
-    {OPCODE_REQUEST_ACTIVE_SOURCE, "Request Active Source", &Decoder::do_operand_<NONE>},
-    {OPCODE_SET_STREAM_PATH, "Set Stream Path", &Decoder::do_operand_<PHYSICAL_ADDRESS>},
-    {OPCODE_DEVICE_VENDOR_ID, "Device Vendor ID", &Decoder::do_operand_<VENDOR_ID>},
-    {OPCODE_VENDOR_COMMAND, "Vendor Command", &Decoder::do_operand_<VENDOR_SPECIFIC_DATA>},
-    {OPCODE_VENDOR_REMOTE_BUTTON_DOWN, "Vendor Remote Button Down", &Decoder::do_operand_<VENDOR_SPECIFIC_RC_CODE>},
-    {OPCODE_VENDOR_REMOTE_BUTTON_UP, "Vendor Remote Button Up", &Decoder::do_operand_<NONE>},
-    {OPCODE_GIVE_DEVICE_VENDOR_ID, "Give Device Vendor ID", &Decoder::do_operand_<NONE>},
-    {OPCODE_MENU_REQUEST, "Menu Request", &Decoder::do_operand_<MENU_REQUEST_TYPE>},
-    {OPCODE_MENU_STATUS, "Menu Status", &Decoder::do_operand_<MENU_STATE>},
-    {OPCODE_GIVE_DEVICE_POWER_STATUS, "Give Device Power Status", &Decoder::do_operand_<NONE>},
-    {OPCODE_REPORT_POWER_STATUS, "Report Power Status", &Decoder::do_operand_<POWER_STATUS>},
-    {OPCODE_GET_MENU_LANGUAGE, "Get Menu Language", &Decoder::do_operand_<NONE>},
-    {OPCODE_SELECT_ANALOGUE_SERVICE, "Select Analogue Service",
-     &Decoder::do_operand_<three(ANALOG_BROADCAST_TYPE, ANALOG_FREQUENCY, BROADCAST_SYSTEM)>},
-    {OPCODE_SELECT_DIGITAL_SERVICE, "Select Digital Service", &Decoder::do_operand_<DIGITAL_SERVICE_IDENTIFICATION>},
-    {OPCODE_SET_DIGITAL_TIMER, "Set Digital Timer", &Decoder::do_operand_<two(START_DATE_TIME, DURATION)>},
-    {OPCODE_CLEAR_DIGITAL_TIMER, "Clear Digital Timer", &Decoder::do_operand_<two(START_DATE_TIME, DURATION)>},
-    {OPCODE_SET_AUDIO_RATE, "Set Audio Rate", &Decoder::do_operand_<AUDIO_RATE>},
-    {OPCODE_INACTIVE_SOURCE, "Inactive Source", &Decoder::do_operand_<PHYSICAL_ADDRESS>},
-    {OPCODE_CEC_VERSION, "CEC Version", &Decoder::do_operand_<CEC_VERSION>},
-    {OPCODE_GET_CEC_VERSION, "Get CEC Version", &Decoder::do_operand_<NONE>},
-    {OPCODE_VENDOR_COMMAND_WITH_ID, "Vendor Command With ID",
-     &Decoder::do_operand_<two(VENDOR_ID, VENDOR_SPECIFIC_DATA)>},
-    {OPCODE_CLEAR_EXTERNAL_TIMER, "Clear External Timer", &Decoder::do_operand_<two(START_DATE_TIME, DURATION)>},
-    {OPCODE_SET_EXTERNAL_TIMER, "Set External Timer", &Decoder::do_operand_<two(START_DATE_TIME, DURATION)>},
-    {OPCODE_REPORT_SHORT_AUDIO_DESCRIPTOR, "Report Short Audio Descriptor",
-     &Decoder::do_operand_<SHORT_AUDIO_DESCRIPTOR>},
-    {OPCODE_REQUEST_SHORT_AUDIO_DESCRIPTOR, "Request Short Audio Descriptor", &Decoder::do_operand_<AUDIO_FORMAT>},
-    {OPCODE_INITIATE_ARC, "Initiate ARC", &Decoder::do_operand_<NONE>},
-    {OPCODE_REPORT_ARC_INITIATED, "Report ARC Initiated", &Decoder::do_operand_<NONE>},
-    {OPCODE_REPORT_ARC_TERMINATED, "Report ARC Terminated", &Decoder::do_operand_<NONE>},
-    {OPCODE_REQUEST_ARC_INITIATION, "Request ARC Initiation", &Decoder::do_operand_<NONE>},
-    {OPCODE_REQUEST_ARC_TERMINATION, "Request ARC Termination", &Decoder::do_operand_<NONE>},
-    {OPCODE_TERMINATE_ARC, "Terminate ARC", &Decoder::do_operand_<NONE>},
-    {OPCODE_CDC_MESSAGE, "CDC Message", &Decoder::do_operand_<NONE>},
-    {OPCODE_ABORT, "Abort", &Decoder::do_operand_<NONE>}};
-
-const Decoder::VendorDef Decoder::VENDOR_TABLE[28] PROGMEM = {
-    // Must be given sorted on increasing id:
-    {0x000039, "Toshiba"}, {0x0000F0, "Samsung"},     {0x0005CD, "Denon"},         {0x000678, "Marantz"},
-    {0x000982, "Loewe"},   {0x0009B0, "Onkyo"},       {0x000CB8, "Medion"},        {0x000CE7, "Toshiba"},
-    {0x0010FA, "Apple"},   {0x001582, "Pulse Eight"}, {0x001950, "Harman Kardon"}, {0x001A11, "Google"},
-    {0x0020C7, "Akai"},    {0x002467, "AOC"},         {0x008045, "Panasonic"},     {0x00903E, "Philips"},
-    {0x009053, "Daewoo"},  {0x00A0DE, "Yamaha"},      {0x00D0D5, "Grundig"},       {0x00E036, "Pioneer"},
-    {0x00E091, "LG"},      {0x08001F, "Sharp"},       {0x080046, "Sony"},          {0x18C086, "Broadcom"},
-    {0x534850, "Sharp"},   {0x6B746D, "Vizio"},       {0x8065E9, "Benq"},          {0x9C645E, "Harman Kardon"}};
-
-void Decoder::address_decode_() {
-  STR_TABLE(NAMES, {"TV", "RecordingDev1", "RecordingDev2", "Tuner1", "PlaybackDev1", "AudioSystem", "Tuner2", "Tuner3",
-                    "PlaybackDev2", "RecordingDev3", "Tuner4", "PlaybackDev3", "Reserved", "Reserved", "SpecificUse",
-                    "Unregistered", "All"});  // Final "All" appended to denote "broadcast"
-  unsigned int dst_index = frame_.is_broadcast() ? 16 : frame_.destination_addr();
-  this->length_ = buf_append_str_p(this->line_, this->size_, this->length_, NAMES[this->frame_.initiator_addr()]);
-  this->length_ = buf_append_str(this->line_, this->size_, this->length_, " to ");
-  this->length_ = buf_append_str_p(this->line_, this->size_, this->length_, NAMES[dst_index]);
-}
-
-/**
- * Helper function to implement the 'do_operand' methods, to gather a textual representation.
- * @return true if a further operand can be decoded, false otherwise
- */
-bool Decoder::append_operand_(const char *word, uint8_t offset_incr /* default 1 */) {
-  APPEND_LINE("[%s]", word);
-  offset_ += offset_incr;
-  return (length_ < size_) && (offset_ < frame_.size());
-}
-
-/**
- * Entry function 'decode' to call for full decode of a CEC frame
- */
-int Decoder::decode() {
-  if (!this->line_ || !this->size_)
-    return 0;
-
-  this->length_ = 0;
-  this->line_[this->length_] = '\0';
-
-  // print src and dest fields into 'line_'
-  address_decode_();
-
-  // print opcode field
-  if (frame_.size() <= 1) {
-    // Missing frame operation field?
-    APPEND_LINE(" Ping");
-    return length_;
   }
 
-  // find operation name
-  Decoder::OpcodeDef opcode_def;
-  bool found = find(OPCODE_TABLE, frame_.opcode(), opcode_def);
-  const char *opname = found ? &opcode_def.name_[0] : "?";
-  APPEND_LINE(" <%s>", opname);
-
-  // convert operand fields to text:
-  if (found) {
-    offset_ = 2;  // location in frame of first operand, after address-byte and opcode-byte
-    OperandDecode_f f = opcode_def.decode_f_;
-    (this->*f)();  // call one of the above 'do_operand_<xx>' methods
+  // The line is sized for the longest text, so this only guards against a table that outgrew it
+  if (this->pos_ >= this->size_ - 1) {
+    this->pos_ = this->size_ - 1;
+    memcpy(this->line_ + this->pos_ - 3, "...", 3);
+    this->line_[this->pos_] = '\0';
   }
-  return length_;
+  return this->pos_;
 }
 
 }  // namespace esphome::hdmi_cec
-#endif  // USE_HDMI_CEC_DECODER
+
+#endif

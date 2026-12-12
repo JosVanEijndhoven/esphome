@@ -24,9 +24,6 @@ ESPHOME_LOG_TAG(TAG, "hdmi_cec");
 static HDMICEC *ack_timer_owner = nullptr;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 #endif
 
-// Max line length to display decoded messages in debug log
-static constexpr uint32_t MESSAGE_LINE_LENGTH = 160;
-
 // Bit timing from the HDMI 1.4 CEC specification, in microseconds
 static constexpr uint32_t START_BIT_MIN_US = 3500;  // a low period at least this long is a start bit
 static constexpr uint32_t START_BIT_NOM_US = 3700;
@@ -93,24 +90,24 @@ Frame::Frame(uint8_t initiator_addr, uint8_t destination_addr, std::span<const u
   }
 }
 
-int Frame::to_text(char *line, unsigned int line_size) const {
-  if (!line || !line_size || !this->size())
-    return 0;
-
-  unsigned int length = 0;
-  if (format_hex_pretty_size(this->size()) <= line_size) {
-    format_hex_pretty_to(line, line_size, this->bytes().data(), this->size());
-    length = format_hex_pretty_size(this->size()) - 1;
-  }
+#ifdef ESPHOME_LOG_HAS_DEBUG
+void Frame::to_text(char (&line)[TEXT_SIZE]) const {
+  format_hex_pretty_to(line, this->bytes().data(), this->size());
 #ifdef USE_HDMI_CEC_DECODER
-  length = buf_append_printf(line, line_size, length, " \"");
-  Decoder decoder(*this, line + length, line_size - length);
-  length += decoder.decode();
-  length = buf_append_printf(line, line_size, length, "\"");
+  // A frame always has its header byte
+  size_t pos = buf_append_str(line, TEXT_SIZE, format_hex_pretty_size(this->size()) - 1, " \"");
+  // The decoder leaves room for the closing quote
+  pos = Decoder(*this, line, TEXT_SIZE - 1, pos).decode();
+  buf_append_str(line, TEXT_SIZE, pos, "\"");
 #endif
-
-  return length;
 }
+
+static void log_frame(const LogString *what, const Frame &frame) {
+  char line[Frame::TEXT_SIZE];
+  frame.to_text(line);
+  ESP_LOGD(TAG, "%s: %s", LOG_STR_ARG(what), line);
+}
+#endif
 
 void HDMICEC::setup() {
   // The line is open drain with a weak pull-up: driven low to send, released to read
@@ -146,9 +143,7 @@ void HDMICEC::dump_config() {
   ESP_LOGCONFIG(TAG, "  OSD name: %s", LOG_STR_ARG(OSD_NAME_REPLY + 1));
 #endif
 #ifdef USE_HDMI_CEC_DECODER
-  ESP_LOGCONFIG(TAG, "  Decode messages: True");
-#else
-  ESP_LOGCONFIG(TAG, "  Decode messages: False");
+  ESP_LOGCONFIG(TAG, "  Decode messages: YES");
 #endif
 #ifdef USE_HDMI_CEC_UART
   ESP_LOGCONFIG(TAG, "  Transmit: UART");
@@ -182,9 +177,7 @@ void HDMICEC::loop() {
 // Polling frames (header only) never get here: the receive interrupt answers them with the acknowledge
 void HDMICEC::handle_received_message_(const Frame *frame) {
 #ifdef ESPHOME_LOG_HAS_DEBUG
-  char line[MESSAGE_LINE_LENGTH];
-  frame->to_text(line, MESSAGE_LINE_LENGTH);
-  ESP_LOGD(TAG, "Received: %s", line);
+  log_frame(LOG_STR("Received"), *frame);
 #endif
 #ifdef HDMI_CEC_MESSAGE_CALLBACK_COUNT
   this->message_callbacks_.call(frame->initiator_addr(), frame->destination_addr(), frame->payload());
@@ -308,9 +301,7 @@ void HDMICEC::transmit_message_() {
   this->transmit_attempts_++;
 #ifdef ESPHOME_LOG_HAS_DEBUG
   if (this->transmit_attempts_ == 1) {
-    char line[MESSAGE_LINE_LENGTH];
-    frame->to_text(line, MESSAGE_LINE_LENGTH);
-    ESP_LOGD(TAG, "Sending: %s", line);
+    log_frame(LOG_STR("Sending"), *frame);
   }
 #endif
   // The interrupt counts the bytes and acknowledge bits of our own frame

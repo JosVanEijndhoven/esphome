@@ -10,6 +10,7 @@
 #include "esphome/core/defines.h"
 #include "esphome/core/gpio.h"
 #include "esphome/core/helpers.h"
+#include "esphome/core/log.h"
 
 #ifdef USE_ESP32
 #include "driver/gptimer.h"
@@ -133,8 +134,18 @@ class Frame {
   /// The payload, in RAM or flash, is at most MAX_PAYLOAD_LENGTH bytes; send() checks that
   Frame(uint8_t initiator_addr, uint8_t destination_addr, std::span<const uint8_t> payload);
 
-  /// Convert to text, return the number of chars written into 'line'.
-  int to_text(char *line, unsigned int line_size) const;
+#ifdef ESPHOME_LOG_HAS_DEBUG
+#ifdef USE_HDMI_CEC_DECODER
+  /// The longest decoded text, checked in cec_decoder.cpp
+  static constexpr size_t DECODED_TEXT_LENGTH = 279;
+  /// The bytes in hex, then the decoded text in quotes; one spare byte tells a full line from a cut one
+  static constexpr size_t TEXT_SIZE = format_hex_pretty_size(MAX_LENGTH) + 4 + DECODED_TEXT_LENGTH;
+#else
+  static constexpr size_t TEXT_SIZE = format_hex_pretty_size(MAX_LENGTH);
+#endif
+  /// The frame as text for the debug log
+  void to_text(char (&line)[TEXT_SIZE]) const;
+#endif
   ESPHOME_ALWAYS_INLINE uint8_t initiator_addr() const { return this->data_[0] >> 4; }
   ESPHOME_ALWAYS_INLINE uint8_t destination_addr() const { return this->data_[0] & 0xf; }
   ESPHOME_ALWAYS_INLINE bool is_broadcast() const { return this->destination_addr() == BROADCAST_ADDRESS; }
@@ -144,8 +155,6 @@ class Frame {
   std::span<const uint8_t> bytes() const { return {this->data_.data(), this->size_}; }
   /// The bytes after the header, starting with the opcode
   std::span<const uint8_t> payload() const { return this->bytes().subspan(1); }
-  /// Access the frame data as array, only for reading
-  ESPHOME_ALWAYS_INLINE uint8_t at(unsigned int inx) const { return (inx < size_) ? this->data_[inx] : 0; }
   ESPHOME_ALWAYS_INLINE void clear() { this->size_ = 0; }
   /// False when the frame is full already; the bus allows no more
   ESPHOME_ALWAYS_INLINE bool push_back(uint8_t data) {
