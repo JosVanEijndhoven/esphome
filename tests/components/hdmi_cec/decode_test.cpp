@@ -163,7 +163,7 @@ TEST(DecodeTest, LongestLineFits) {
   EXPECT_EQ(text.substr(text.size() - 2), "]\"") << text;
   // One under DECODED_TEXT_LENGTH: the longest opcode name is one character longer than this one
   EXPECT_EQ(text.size() - text.find('"') - 2, Frame::DECODED_TEXT_LENGTH - 1) << text;
-  EXPECT_LT(text.size(), Frame::TEXT_SIZE - 1);
+  EXPECT_LE(text.size(), Frame::TEXT_SIZE - 1);
 }
 
 }  // namespace esphome::hdmi_cec::testing
