@@ -422,11 +422,11 @@ bool Decoder::decode_operand_(Operand operand) {
   const auto bytes = this->frame_.bytes();
   const size_t left = bytes.size() - this->offset_;
   const uint8_t value = bytes[this->offset_];
+  ProgmemStr name = nullptr;
   switch (operand) {
     case ABORT_REASON:
-      this->offset_++;
-      this->append_name_(AbortReasons::get_progmem_str(value));
-      return true;
+      name = AbortReasons::get_progmem_str(value);
+      break;
     case AUDIO_FORMAT:
       for (; this->offset_ < bytes.size(); this->offset_++)
         this->append_name_(AudioFormats::get_progmem_str(bytes[this->offset_]));
@@ -443,21 +443,17 @@ bool Decoder::decode_operand_(Operand operand) {
       return true;
     }
     case CEC_VERSION:
-      this->offset_++;
-      this->append_name_(CecVersions::get_progmem_str(value));
-      return true;
+      name = CecVersions::get_progmem_str(value);
+      break;
     case DEVICE_TYPE:
-      this->offset_++;
-      this->append_name_(DeviceTypes::get_progmem_str(value));
-      return true;
+      name = DeviceTypes::get_progmem_str(value);
+      break;
     case DISPLAY_CONTROL:
-      this->offset_++;
-      this->append_name_(DisplayControls::get_progmem_str(value >> 6));
-      return true;
+      name = DisplayControls::get_progmem_str(value >> 6);
+      break;
     case FEATURE_OPCODE:
-      this->offset_++;
-      this->append_name_(OPCODE_NAMES.get(find_opcode(value)));
-      return true;
+      name = OPCODE_NAMES.get(find_opcode(value));
+      break;
     case OPTIONAL_PHYSICAL_ADDRESS:
     case PHYSICAL_ADDRESS:
       if (left < 2)
@@ -465,9 +461,8 @@ bool Decoder::decode_operand_(Operand operand) {
       this->append_physical_address_();
       return true;
     case POWER_STATUS:
-      this->offset_++;
-      this->append_name_(PowerStatuses::get_progmem_str(value));
-      return true;
+      name = PowerStatuses::get_progmem_str(value);
+      break;
     case SHORT_AUDIO_DESCRIPTOR:
       if (left < 3)
         break;
@@ -475,17 +470,15 @@ bool Decoder::decode_operand_(Operand operand) {
         this->append_short_audio_descriptor_();
       return true;
     case SYSTEM_AUDIO_STATUS:
-      this->offset_++;
-      this->append_name_(SystemAudioStatuses::get_progmem_str(value));
-      return true;
+      name = SystemAudioStatuses::get_progmem_str(value);
+      break;
     case TEXT:
       this->append_text_();
       return true;
     case UI_COMMAND:
-      this->offset_++;
-      this->append_name_(UI_COMMAND_NAMES.get(find_sorted<std::size(UI_COMMAND_CODES)>(
-          value, [](size_t i) { return progmem_read_byte(&UI_COMMAND_CODES[i]); })));
-      return true;
+      name = UI_COMMAND_NAMES.get(find_sorted<std::size(UI_COMMAND_CODES)>(
+          value, [](size_t i) { return progmem_read_byte(&UI_COMMAND_CODES[i]); }));
+      break;
     case VENDOR_ID: {
       if (left < 3)
         break;
@@ -504,8 +497,13 @@ bool Decoder::decode_operand_(Operand operand) {
       this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[.]");
       return false;
   }
-  this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[?]");
-  return false;
+  if (name == nullptr) {  // the operand is cut short
+    this->pos_ = buf_append_str(this->line_, this->size_, this->pos_, "[?]");
+    return false;
+  }
+  this->offset_++;
+  this->append_name_(name);
+  return true;
 }
 
 size_t Decoder::decode() {
